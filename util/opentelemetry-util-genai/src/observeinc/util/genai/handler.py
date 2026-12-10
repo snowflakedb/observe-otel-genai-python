@@ -65,6 +65,9 @@ from observeinc.util.genai._observe_content_allow_list import (
 from observeinc.util.genai._observe_content_limit import (
     limit_content_length,
 )
+from observeinc.util.genai._observe_exception_details import (
+    drop_exception_details,
+)
 from observeinc.util.genai._realtime_invocation import (
     emit_realtime_session_ended_event,
     emit_realtime_session_started_event,
@@ -202,6 +205,11 @@ class TelemetryHandler:
             self._tracer, self._logger = limit_content_length(
                 self._tracer, self._logger
             )
+        if self._content_capturing_mode not in (
+            ContentCapturingMode.EVENT_ONLY,
+            ContentCapturingMode.SPAN_AND_EVENT,
+        ):
+            self._logger = drop_exception_details(self._logger)
         self._capture_content = (
             self._content_capturing_mode
             in (

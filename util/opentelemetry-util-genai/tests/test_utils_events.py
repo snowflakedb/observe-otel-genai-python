@@ -723,6 +723,20 @@ class TestTelemetryHandlerEvents(unittest.TestCase):
             SeverityNumber.DEBUG,
         )
 
+    def _event_only_handler(self):
+        # This fork records the exception message and stacktrace only when
+        # events carry content.
+        with patch.dict(
+            os.environ,
+            {
+                "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT": "EVENT_ONLY",
+            },
+        ):
+            return TelemetryHandler(
+                tracer_provider=self.tracer_provider,
+                logger_provider=self.logger_provider,
+            )
+
     def _exception_events(self, event_name=INFERENCE_EXCEPTION_EVENT):
         return [
             log.log_record
@@ -738,7 +752,7 @@ class TestTelemetryHandlerEvents(unittest.TestCase):
         ]
 
     def test_failed_operation_emits_its_exception_event(self):
-        handler = self.telemetry_handler
+        handler = self._event_only_handler()
         operations = {
             "inference": (
                 lambda: handler.inference("provider"),
@@ -830,7 +844,7 @@ class TestTelemetryHandlerEvents(unittest.TestCase):
                 self.assertEqual(self._any_exception_events(), [])
 
     def test_abandoned_stream_emits_exception_event(self):
-        invocation = self.telemetry_handler.inference("provider")
+        invocation = self._event_only_handler().inference("provider")
         invocation.fail(AbandonedStreamError())
 
         (event,) = self._exception_events()
@@ -860,7 +874,7 @@ class TestTelemetryHandlerEvents(unittest.TestCase):
         )
 
     def test_exception_event_for_builtin_exception_not_raised(self):
-        invocation = self.telemetry_handler.inference("provider")
+        invocation = self._event_only_handler().inference("provider")
         invocation.fail(ValueError("bad request"))
 
         (event,) = self._exception_events()
@@ -881,7 +895,7 @@ class TestTelemetryHandlerEvents(unittest.TestCase):
         self.assertEqual(self._any_exception_events(), [])
 
     def test_failing_twice_emits_one_exception_event(self):
-        invocation = self.telemetry_handler.inference("provider")
+        invocation = self._event_only_handler().inference("provider")
         invocation.fail(RateLimitError("first"))
         invocation.fail(RateLimitError("second"))
 

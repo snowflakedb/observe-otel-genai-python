@@ -275,7 +275,10 @@ Set the environment variable ``OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTEN
 An error message can quote the prompt, so under ``NO_CONTENT`` and ``EVENT_ONLY``, which put no
 message content on spans, a failed span keeps its ERROR status and ``error.type`` but no status
 description. The ``gen_ai.client.inference.operation.details`` event carries ``error.type`` and
-never the message, in every mode. Specific to this fork.
+never the message, in every mode. The exception events, such as
+``gen_ai.client.inference.exception``, carry ``exception.message`` and ``exception.stacktrace``
+only under ``EVENT_ONLY`` and ``SPAN_AND_EVENT``, which put content on events; otherwise they carry
+only ``exception.type``. Specific to this fork.
 
 Alternatively, content capture can be configured programmatically by passing a
 ``ContentCapturingMode`` as ``content_capturing_mode`` to ``TelemetryHandler``.
@@ -320,7 +323,7 @@ When an inference, embeddings, retrieval, fetch response, agent invocation, or t
 operation fails with an exception, the package also emits the operation's exception event (for
 example ``gen_ai.client.inference.exception``) with ``WARN`` severity, carrying ``exception.type``,
 ``exception.message``, and ``exception.stacktrace``. ``exception.message`` may contain sensitive
-information. The event is not emitted for failures reported without an exception, or for a
+information; this fork records it only when events carry content. The event is not emitted for failures reported without an exception, or for a
 ``BaseException`` that is not an ``Exception``, such as cancellation.
 
 Content Length Limit

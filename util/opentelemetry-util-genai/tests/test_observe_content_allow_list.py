@@ -80,6 +80,8 @@ NOT_ALLOW_LISTED = {
     "gen_ai.retrieval.documents",
     "gen_ai.prompt.variables",
     # Free text, so left out on purpose.
+    "exception.message",
+    "exception.stacktrace",
     "gen_ai.request.stop_sequences",
     # Metadata pending review.
     "gen_ai.conversation.compacted",
@@ -482,12 +484,18 @@ def test_the_inference_event_is_still_emitted_filtered(
 ) -> None:
     _inference(telemetry.handler(), stream=False)
 
-    (log,) = telemetry.log_exporter.get_finished_logs()
+    details, exception = telemetry.log_exporter.get_finished_logs()
     assert (
-        log.log_record.event_name
+        details.log_record.event_name
         == "gen_ai.client.inference.operation.details"
     )
-    assert log.log_record.attributes["gen_ai.request.model"] == "gpt-5"
+    assert details.log_record.attributes["gen_ai.request.model"] == "gpt-5"
+    assert (
+        exception.log_record.event_name == "gen_ai.client.inference.exception"
+    )
+    assert dict(exception.log_record.attributes) == {
+        "exception.type": "RuntimeError"
+    }
     telemetry.assert_allow_listed()
 
 
