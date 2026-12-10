@@ -25,6 +25,7 @@ from observeinc.util.genai.types import (
     ErrorTypeResolver,
     InputMessage,
     MessagePart,
+    Modality,
     OutputMessage,
     SystemInstructionPart,
     ToolDefinition,
@@ -537,19 +538,31 @@ class InferenceInvocation(_BaseInferenceInvocation):
             instruments.inference_usage_input_tokens,
             self.input_tokens,
             attributes,
-            self._modality_counts(_INPUT_MODALITY_FIELDS),
+            _modality_counts(
+                self.data.usage_text_input_tokens,
+                self.data.usage_image_input_tokens,
+                self.data.usage_audio_input_tokens,
+            ),
         )
         self._record_usage_tokens(
             instruments.inference_usage_output_tokens,
             self.output_tokens,
             attributes,
-            self._modality_counts(_OUTPUT_MODALITY_FIELDS),
+            _modality_counts(
+                self.data.usage_text_output_tokens,
+                self.data.usage_image_output_tokens,
+                self.data.usage_audio_output_tokens,
+            ),
         )
         self._record_usage_tokens(
             instruments.inference_usage_cache_read_input_tokens,
             self.cache_read_input_tokens,
             attributes,
-            self._modality_counts(_CACHE_READ_MODALITY_FIELDS),
+            _modality_counts(
+                self.data.usage_text_cache_read_input_tokens,
+                self.data.usage_image_cache_read_input_tokens,
+                self.data.usage_audio_cache_read_input_tokens,
+            ),
         )
         self._record_usage_tokens(
             instruments.inference_usage_cache_write_input_tokens,
@@ -571,14 +584,6 @@ class InferenceInvocation(_BaseInferenceInvocation):
             self.output_tokens,
             attributes,
         )
-
-    def _modality_counts(
-        self, fields: Mapping[str, str]
-    ) -> dict[str, int | None]:
-        return {
-            Modality(modality).value: getattr(self.data, name)
-            for modality, name in fields.items()
-        }
 
     def _apply_finish(self, error: Error | None = None) -> None:
         if error is not None:
@@ -779,3 +784,13 @@ class LLMInvocation:
     seed: int | None = None
     server_address: str | None = None
     server_port: int | None = None
+
+
+def _modality_counts(
+    text: int | None, image: int | None, audio: int | None
+) -> dict[str, int | None]:
+    return {
+        Modality.TEXT.value: text,
+        Modality.IMAGE.value: image,
+        Modality.AUDIO.value: audio,
+    }
