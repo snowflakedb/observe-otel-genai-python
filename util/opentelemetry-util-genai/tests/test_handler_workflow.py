@@ -11,6 +11,7 @@ import pytest
 from observeinc.util.genai.handler import TelemetryHandler
 from observeinc.util.genai.invocation import WorkflowInvocation
 from observeinc.util.genai.types import (
+    ContentCapturingMode,
     Error,
     InputMessage,
     OutputMessage,
@@ -364,6 +365,60 @@ class TelemetryHandlerWorkflowSamplingTest(_WorkflowTestBase):
             spans[0].attributes[GenAI.GEN_AI_OPERATION_NAME],
             "invoke_workflow",
         )
+
+    @patch(
+        "observeinc.util.genai.handler.get_content_capturing_mode",
+        return_value=ContentCapturingMode.SPAN_ONLY,
+    )
+    def test_workflow_messages_recorded_as_structured_values(
+        self, _mock_cap
+    ) -> None:
+        handler = TelemetryHandler(tracer_provider=self.tracer_provider)
+        with handler.workflow("wf") as inv:
+            inv.input_messages = [
+                InputMessage(role="user", parts=[TextPart(content="hello")])
+            ]
+            inv.output_messages = [
+                OutputMessage(
+                    role="assistant",
+                    parts=[TextPart(content="hi")],
+                    finish_reason="stop",
+                )
+            ]
+
+        attrs = self._get_finished_spans()[0].attributes
+        self.assertEqual(
+            attrs[GenAI.GEN_AI_INPUT_MESSAGES],
+            (
+                {
+                    "role": "user",
+                    "parts": ({"type": "text", "content": "hello"},),
+                },
+            ),
+        )
+        self.assertEqual(
+            attrs[GenAI.GEN_AI_OUTPUT_MESSAGES],
+            (
+                {
+                    "role": "assistant",
+                    "parts": ({"type": "text", "content": "hi"},),
+                    "finish_reason": "stop",
+                },
+            ),
+        )
+
+    @patch(
+        "observeinc.util.genai.handler.get_content_capturing_mode",
+        return_value=ContentCapturingMode.SPAN_ONLY,
+    )
+    def test_workflow_omits_empty_messages(self, _mock_cap) -> None:
+        handler = TelemetryHandler(tracer_provider=self.tracer_provider)
+        with handler.workflow("wf"):
+            pass
+
+        attrs = self._get_finished_spans()[0].attributes
+        self.assertNotIn(GenAI.GEN_AI_INPUT_MESSAGES, attrs)
+        self.assertNotIn(GenAI.GEN_AI_OUTPUT_MESSAGES, attrs)
 
 
 class TestWorkflowInvocationMetrics(TestBase):

@@ -50,6 +50,9 @@ from tests._api import (
 )
 
 from observeinc.instrumentation.genai.langchain import LangChainInstrumentor
+from observeinc.instrumentation.genai.langchain.agent_context import (
+    _PendingAgent,
+)
 from observeinc.instrumentation.genai.langchain.callback_handler import (
     OpenTelemetryLangChainCallbackHandler,
     _document_to_retrieval_document,
@@ -87,8 +90,9 @@ from observeinc.util.genai.types import (
     UriPart,
 )
 from opentelemetry import trace
-from opentelemetry.sdk._logs import LoggerProvider
+from opentelemetry.sdk.logs import LoggerProvider
 from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
@@ -103,6 +107,8 @@ from opentelemetry.trace import StatusCode
 def _make_agent_inv_mock() -> mock.MagicMock:
     agent_inv = mock.MagicMock(spec=LocalAgentInvocation)
     agent_inv.agent_id = None
+    agent_inv.inference_calls = None
+    agent_inv.tool_calls = None
     return agent_inv
 
 
@@ -118,6 +124,35 @@ def _make_handler():
 
 def _run_id():
     return uuid.uuid4()
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+@pytest.mark.parametrize("native_agent", [False, True])
+def test_chat_model_start_does_not_count_untraced_calls(
+    enabled: bool, native_agent: bool
+) -> None:
+    handler, telemetry, _, agent = _make_handler()
+    parent_run_id = _run_id()
+    with mock.patch(
+        "observeinc.instrumentation.genai.langchain.callback_handler.claim_agent",
+        return_value=_PendingAgent("math_agent") if native_agent else None,
+    ):
+        handler.on_chain_start(
+            {"name": "math_agent"}, {}, run_id=parent_run_id
+        )
+    initial_count = 0 if native_agent else None
+    assert agent.inference_calls == initial_count
+    assert agent.tool_calls == initial_count
+    handler._enabled = enabled
+
+    for _ in range(2):
+        handler.on_chat_model_start(
+            {}, [], run_id=_run_id(), parent_run_id=parent_run_id
+        )
+
+    assert agent.inference_calls == initial_count
+    assert agent.tool_calls == initial_count
+    telemetry.inference.assert_not_called()
 
 
 class TestExtractPromptContext:
@@ -293,6 +328,7 @@ async def test_chain_classification_and_completion(
     metadata: dict[str, object],
     expected_name: str,
     span_exporter: InMemorySpanExporter,
+    metric_reader: InMemoryMetricReader,
     content_capture: ContentCapturingMode,
     instrument_langchain: None,
 ) -> None:
@@ -313,15 +349,28 @@ async def test_chain_classification_and_completion(
         assert attrs[GenAI.GEN_AI_AGENT_DESCRIPTION] == "does math"
         assert GenAI.GEN_AI_AGENT_ID not in attrs
     if content_capture == ContentCapturingMode.SPAN_ONLY:
-        inputs = json.loads(attrs[GenAI.GEN_AI_INPUT_MESSAGES])
-        outputs = json.loads(attrs[GenAI.GEN_AI_OUTPUT_MESSAGES])
-        assert inputs[0]["parts"] == [
+        inputs = attrs[GenAI.GEN_AI_INPUT_MESSAGES]
+        outputs = attrs[GenAI.GEN_AI_OUTPUT_MESSAGES]
+        assert list(inputs[0]["parts"]) == [
             {"type": "text", "content": "Solve this"}
         ]
-        assert outputs[0]["parts"] == [{"type": "text", "content": "Solved"}]
+        assert list(outputs[0]["parts"]) == [
+            {"type": "text", "content": "Solved"}
+        ]
     else:
         assert GenAI.GEN_AI_INPUT_MESSAGES not in attrs
         assert GenAI.GEN_AI_OUTPUT_MESSAGES not in attrs
+
+    data = metric_reader.get_metrics_data()
+    assert data is not None
+    metric_names = {
+        metric.name
+        for resource in data.resource_metrics
+        for scope in resource.scope_metrics
+        for metric in scope.metrics
+    }
+    assert "gen_ai.invoke_agent.inference_calls" not in metric_names
+    assert "gen_ai.invoke_agent.tool_calls" not in metric_names
 
 
 @pytest.mark.asyncio
@@ -366,7 +415,7 @@ async def test_chain_input_and_output_capture(
     attrs = span.attributes
     assert attrs is not None
     if content_capture == ContentCapturingMode.SPAN_ONLY and inputs:
-        captured = json.loads(attrs[GenAI.GEN_AI_INPUT_MESSAGES])
+        captured = attrs[GenAI.GEN_AI_INPUT_MESSAGES]
         assert json.loads(captured[0]["parts"][0]["content"]) == inputs
     else:
         assert GenAI.GEN_AI_INPUT_MESSAGES not in attrs
@@ -375,9 +424,9 @@ async def test_chain_input_and_output_capture(
         isinstance(last, AIMessage)
         or (isinstance(last, dict) and last.get("role") == "assistant")
     ):
-        captured = json.loads(attrs[GenAI.GEN_AI_OUTPUT_MESSAGES])
+        captured = attrs[GenAI.GEN_AI_OUTPUT_MESSAGES]
         assert len(captured) == 1
-        assert captured[0]["parts"] == [
+        assert list(captured[0]["parts"]) == [
             {"type": "text", "content": "final answer"}
         ]
     else:
@@ -409,8 +458,8 @@ async def test_unnamed_agent_respects_content_capture(
     assert attrs is not None
     assert GenAI.GEN_AI_AGENT_NAME not in attrs
     if content_capture == ContentCapturingMode.SPAN_ONLY:
-        (message,) = json.loads(attrs[GenAI.GEN_AI_INPUT_MESSAGES])
-        assert message["parts"] == [{"type": "text", "content": "hello"}]
+        (message,) = attrs[GenAI.GEN_AI_INPUT_MESSAGES]
+        assert list(message["parts"]) == [{"type": "text", "content": "hello"}]
     else:
         assert GenAI.GEN_AI_INPUT_MESSAGES not in attrs
         assert GenAI.GEN_AI_OUTPUT_MESSAGES not in attrs
@@ -543,9 +592,9 @@ async def test_prompt_sequence_calls_real_callback_managers(
     assert chat.attributes[GenAI.GEN_AI_USAGE_INPUT_TOKENS] == 5
     assert chat.attributes[GenAI.GEN_AI_USAGE_OUTPUT_TOKENS] == 2
     if content_capture == ContentCapturingMode.SPAN_ONLY:
-        inputs = json.loads(chat.attributes[GenAI.GEN_AI_INPUT_MESSAGES])
+        inputs = chat.attributes[GenAI.GEN_AI_INPUT_MESSAGES]
         assert [m["role"] for m in inputs] == ["system", "user"]
-        assert inputs[1]["parts"] == [
+        assert list(inputs[1]["parts"]) == [
             {"type": "text", "content": "What is 3 * 4?"}
         ]
 
@@ -606,9 +655,9 @@ async def test_chat_response_parts_and_finish_reason(
     attrs = span.attributes
     assert attrs[GenAI.GEN_AI_RESPONSE_FINISH_REASONS] == (reason,)
     if content_capture == ContentCapturingMode.SPAN_ONLY:
-        inputs = json.loads(attrs[GenAI.GEN_AI_INPUT_MESSAGES])
+        inputs = attrs[GenAI.GEN_AI_INPUT_MESSAGES]
         assert inputs[0]["name"] == "Alice"
-        (output,) = json.loads(attrs[GenAI.GEN_AI_OUTPUT_MESSAGES])
+        (output,) = attrs[GenAI.GEN_AI_OUTPUT_MESSAGES]
         assert output["name"] == "weather_bot"
         assert output["role"] == "assistant"
         assert output["finish_reason"] == reason
@@ -711,9 +760,9 @@ async def test_chat_finish_reason_metadata_fallback(
     attrs = span.attributes
     assert attrs[GenAI.GEN_AI_RESPONSE_FINISH_REASONS] == (expected,)
     if content_capture == ContentCapturingMode.SPAN_ONLY:
-        (output,) = json.loads(attrs[GenAI.GEN_AI_OUTPUT_MESSAGES])
+        (output,) = attrs[GenAI.GEN_AI_OUTPUT_MESSAGES]
         assert output["finish_reason"] == expected
-        assert output["parts"] == [{"type": "text", "content": "answer"}]
+        assert list(output["parts"]) == [{"type": "text", "content": "answer"}]
     else:
         assert GenAI.GEN_AI_INPUT_MESSAGES not in attrs
         assert GenAI.GEN_AI_OUTPUT_MESSAGES not in attrs
@@ -759,7 +808,7 @@ async def test_chat_multiple_generations_keep_finish_reason_alignment(
         "length",
     )
     if content_capture == ContentCapturingMode.SPAN_ONLY:
-        outputs = json.loads(attrs[GenAI.GEN_AI_OUTPUT_MESSAGES])
+        outputs = attrs[GenAI.GEN_AI_OUTPUT_MESSAGES]
         assert [m["finish_reason"] for m in outputs] == [
             "stop",
             "error",
@@ -865,7 +914,10 @@ async def test_chat_token_details(
                     **details,
                 },
             )
-        ]
+        ],
+        llm_output={
+            "token_usage": {"prompt_tokens": 99, "completion_tokens": 98}
+        },
     )
     assert (await invoke(model, "Hello", asynchronous)).content == "hi"
     attrs = finished_chat(span_exporter).attributes
@@ -887,6 +939,278 @@ async def test_chat_token_details(
     assert all(
         name not in attrs for name in detail_names if name not in expected
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("generation_count", [1, 2])
+@pytest.mark.parametrize(
+    ("llm_output", "generation_usage", "expected"),
+    [
+        pytest.param(
+            {"token_usage": {"prompt_tokens": 11, "completion_tokens": 7}},
+            None,
+            (11, 7),
+            id="openai",
+        ),
+        pytest.param(
+            {"usage": {"input_tokens": 11, "output_tokens": 7}},
+            None,
+            (11, 7),
+            id="anthropic",
+        ),
+        pytest.param(
+            {
+                "usage": {
+                    "input_tokens": 11,
+                    "output_tokens": 7,
+                    "cache_read_input_tokens": 3,
+                    "cache_creation_input_tokens": 5,
+                }
+            },
+            None,
+            (19, 7),
+            id="anthropic-cache-inclusive-input",
+        ),
+        pytest.param(
+            {
+                "usage": {
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "cache_read_input_tokens": 3,
+                    "cache_creation_input_tokens": 5,
+                }
+            },
+            None,
+            (8, 0),
+            id="anthropic-zero-uncached-input",
+        ),
+        pytest.param(
+            {
+                "usage": {
+                    "input_tokens": 11,
+                    "output_tokens": 7,
+                    "cache_read_input_tokens": True,
+                    "cache_creation_input_tokens": 1.5,
+                }
+            },
+            None,
+            (11, 7),
+            id="anthropic-invalid-cache-counts",
+        ),
+        pytest.param(
+            None,
+            {"prompt_token_count": 11, "candidates_token_count": 7},
+            (11, 7),
+            id="vertex",
+        ),
+        pytest.param(
+            None,
+            {
+                "input_tokens": 11,
+                "output_tokens": 7,
+                "input_token_details": {
+                    "cache_read": 3,
+                    "cache_creation": 5,
+                },
+            },
+            (11, 7),
+            id="normalized-generation-usage",
+        ),
+        pytest.param(
+            {
+                "token_usage": {"prompt_tokens": 11, "completion_tokens": 7},
+                "usage": {"input_tokens": 13, "output_tokens": 9},
+            },
+            {"prompt_token_count": 17, "candidates_token_count": 5},
+            (11, 7),
+            id="response-source-precedence",
+        ),
+        pytest.param(
+            {"token_usage": {}, "usage": {"output_tokens": 7}},
+            {"prompt_token_count": 11},
+            (None, 7),
+            id="empty-source-and-no-cross-source-mixing",
+        ),
+        pytest.param(
+            {"token_usage": {"prompt_tokens": 11}},
+            None,
+            (11, None),
+            id="input-only",
+        ),
+        pytest.param(
+            {"token_usage": {"prompt_tokens": 0, "completion_tokens": 0}},
+            {"prompt_token_count": 11, "candidates_token_count": 7},
+            (0, 0),
+            id="zero-is-not-missing",
+        ),
+        pytest.param(
+            {"token_usage": {"prompt_tokens": True, "completion_tokens": "7"}},
+            {"prompt_token_count": 11, "candidates_token_count": 7},
+            (11, 7),
+            id="invalid-counts-fall-through",
+        ),
+        pytest.param(
+            {
+                "token_usage": {
+                    "prompt_tokens": 1.5,
+                    "completion_tokens": False,
+                }
+            },
+            None,
+            (None, None),
+            id="invalid-counts-unset",
+        ),
+        pytest.param(
+            {
+                "token_usage": {"prompt_tokens": 0, "completion_tokens": "7"},
+                "usage": {"input_tokens": 11, "output_tokens": 7},
+            },
+            None,
+            (0, None),
+            id="partial-invalid-counts-preserve-zero",
+        ),
+        pytest.param(
+            {
+                "token_usage": ["not", "usage"],
+                "usage": {"input_tokens": 11, "output_tokens": 7},
+            },
+            None,
+            (11, 7),
+            id="invalid-token-usage-container-falls-through",
+        ),
+        pytest.param(
+            {"usage": "not-a-mapping"},
+            {"prompt_token_count": 11, "candidates_token_count": 7},
+            (11, 7),
+            id="invalid-usage-container-falls-through",
+        ),
+        pytest.param(
+            None,
+            ["not", "usage"],
+            (None, None),
+            id="invalid-generation-usage-container",
+        ),
+        pytest.param(
+            {"token_usage": 17, "usage": False},
+            None,
+            (None, None),
+            id="invalid-scalar-containers",
+        ),
+        pytest.param(
+            {"token_usage": ["not", "usage"], "usage": None},
+            None,
+            (None, None),
+            id="invalid-container",
+        ),
+        pytest.param(None, None, (None, None), id="missing"),
+    ],
+)
+async def test_chat_token_usage_fallbacks(
+    asynchronous: bool,
+    generation_count: int,
+    llm_output: dict[str, object] | None,
+    generation_usage: dict[str, object] | list[str] | None,
+    expected: tuple[int | None, int | None],
+    span_exporter: InMemorySpanExporter,
+    instrument_langchain: None,
+) -> None:
+    model = FakeChatModel(
+        responses=[AIMessage(content="hi")],
+        generations=[
+            ChatGeneration(
+                message=AIMessage(content="hi"),
+                generation_info={
+                    "finish_reason": "stop",
+                    "usage_metadata": generation_usage,
+                },
+            )
+            for _ in range(generation_count)
+        ],
+        llm_output=llm_output,
+    )
+    assert (await invoke(model, "Hello", asynchronous)).content == "hi"
+    attrs = finished_chat(span_exporter).attributes
+    for attribute, count in (
+        (GenAI.GEN_AI_USAGE_INPUT_TOKENS, expected[0]),
+        (GenAI.GEN_AI_USAGE_OUTPUT_TOKENS, expected[1]),
+    ):
+        if count is None:
+            assert attribute not in attrs
+        else:
+            assert attrs[attribute] == count
+            assert type(attrs[attribute]) is int
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("message_first", [False, True])
+async def test_chat_message_usage_precedes_fallbacks(
+    asynchronous: bool,
+    message_first: bool,
+    span_exporter: InMemorySpanExporter,
+    instrument_langchain: None,
+) -> None:
+    generations = [
+        ChatGeneration(message=AIMessage(content="hi")),
+        ChatGeneration(
+            message=AIMessage(
+                content="hi",
+                usage_metadata={
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "total_tokens": 0,
+                },
+            )
+        ),
+    ]
+    if message_first:
+        generations.reverse()
+    model = FakeChatModel(
+        responses=[AIMessage(content="unused")],
+        generations=generations,
+        llm_output={
+            "token_usage": {"prompt_tokens": 11, "completion_tokens": 7}
+        },
+    )
+    assert (await invoke(model, "Hello", asynchronous)).content == "hi"
+    attrs = finished_chat(span_exporter).attributes
+    assert attrs[GenAI.GEN_AI_USAGE_INPUT_TOKENS] == 0
+    assert attrs[GenAI.GEN_AI_USAGE_OUTPUT_TOKENS] == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+async def test_streamed_chat_token_usage_fallback(
+    asynchronous: bool,
+    span_exporter: InMemorySpanExporter,
+    instrument_langchain: None,
+) -> None:
+    model = FakeChatModel(
+        responses=[AIMessage(content="unused")],
+        chunks=[
+            ChatGenerationChunk(message=AIMessageChunk(content="hi")),
+            ChatGenerationChunk(
+                message=AIMessageChunk(content=""),
+                generation_info={
+                    "finish_reason": "stop",
+                    "usage_metadata": {
+                        "prompt_token_count": 11,
+                        "candidates_token_count": 7,
+                    },
+                },
+            ),
+        ],
+    )
+    chunks = (
+        [chunk async for chunk in model.astream("Hello")]
+        if asynchronous
+        else list(model.stream("Hello"))
+    )
+    assert "".join(str(chunk.content) for chunk in chunks) == "hi"
+    attrs = finished_chat(span_exporter).attributes
+    assert attrs[GenAI.GEN_AI_USAGE_INPUT_TOKENS] == 11
+    assert attrs[GenAI.GEN_AI_USAGE_OUTPUT_TOKENS] == 7
 
 
 @pytest.mark.asyncio
@@ -1025,9 +1349,9 @@ async def test_streamed_chat_response(
     assert attrs.get(GenAI.GEN_AI_RESPONSE_ID) == expected_id
     assert attrs[GenAI.GEN_AI_RESPONSE_FINISH_REASONS] == ("stop",)
     if content_capture == ContentCapturingMode.SPAN_ONLY:
-        (output,) = json.loads(attrs[GenAI.GEN_AI_OUTPUT_MESSAGES])
+        (output,) = attrs[GenAI.GEN_AI_OUTPUT_MESSAGES]
         assert output["role"] == "assistant"
-        assert output["parts"] == [{"type": "text", "content": "hello"}]
+        assert list(output["parts"]) == [{"type": "text", "content": "hello"}]
     else:
         assert GenAI.GEN_AI_OUTPUT_MESSAGES not in attrs
 
@@ -1112,7 +1436,7 @@ async def test_retriever_invocation(
         assert (
             attrs[GenAI.GEN_AI_RETRIEVAL_QUERY_TEXT] == "semantic search query"
         )
-        captured = json.loads(attrs[GenAI.GEN_AI_RETRIEVAL_DOCUMENTS])
+        captured = attrs[GenAI.GEN_AI_RETRIEVAL_DOCUMENTS]
         assert len(captured) == 2
         assert captured[0]["id"] == "doc-1"
         expected_score = (
@@ -1423,7 +1747,7 @@ async def test_multimodal_input_content_capture(
     ).content == "a red pixel"
     attrs = finished_chat(span_exporter).attributes
     if content_capture == ContentCapturingMode.SPAN_ONLY:
-        (captured,) = json.loads(attrs[GenAI.GEN_AI_INPUT_MESSAGES])
+        (captured,) = attrs[GenAI.GEN_AI_INPUT_MESSAGES]
         assert captured["name"] == "Alice"
         assert captured["parts"][0] == {
             "type": "text",
@@ -1431,7 +1755,7 @@ async def test_multimodal_input_content_capture(
         }
         blob = captured["parts"][1]
         assert blob["type"] == "blob"
-        assert base64.b64decode(blob["content"]) == _REAL_PNG_BYTES
+        assert blob["content"] == _REAL_PNG_BYTES
     else:
         assert GenAI.GEN_AI_INPUT_MESSAGES not in attrs
 

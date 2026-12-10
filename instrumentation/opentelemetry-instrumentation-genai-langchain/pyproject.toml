@@ -24,7 +24,7 @@ classifiers = [
 ]
 dependencies = [
   "opentelemetry-instrumentation >= 0.64b0, <1",
-  "observe-util-genai >= 0.1.0, <1",
+  "observe-util-genai[wrapt] >= 0.1.0, <1",
 ]
 
 [project.optional-dependencies]

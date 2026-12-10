@@ -18,6 +18,7 @@ env:
     ) || 'main' }}
   CONTRIB_REPO_SHA: main
   PIP_EXISTS_ACTION: w
+  UV_LOCKED: "true"
 
 jobs:
 
@@ -37,10 +38,13 @@ jobs:
           python-version: "3.15"
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-suffix: ${{ github.job }}
 
       - name: Run spellcheck
-        run: uvx --with tox-uv tox -e spellcheck
+        run: uv run --only-group tox tox -e spellcheck
 
   readme:
     name: readme
@@ -58,10 +62,13 @@ jobs:
           python-version: "3.15"
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-suffix: ${{ github.job }}
 
       - name: Check READMEs render on PyPI
-        run: uvx --with tox-uv tox -e readme
+        run: uv run --only-group tox tox -e readme
 
   shellcheck:
     name: shellcheck
@@ -79,10 +86,13 @@ jobs:
           python-version: "3.15"
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-suffix: ${{ github.job }}
 
       - name: Run shellcheck
-        run: uvx --with tox-uv tox -e shellcheck
+        run: uv run --only-group tox tox -e shellcheck
 
   precommit:
     name: precommit
@@ -100,10 +110,13 @@ jobs:
           python-version: "3.15"
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-suffix: ${{ github.job }}
 
       - name: Run pre-commit
-        run: uvx --with tox-uv tox -e precommit
+        run: uv run --only-group tox tox -e precommit
 
   typecheck:
     name: typecheck
@@ -121,10 +134,13 @@ jobs:
           python-version: "3.15"
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-suffix: ${{ github.job }}
 
       - name: Run typecheck
-        run: uvx --with tox-uv tox -e typecheck
+        run: uv run --only-group tox tox -e typecheck
 
   deps-check:
     name: deps-check
@@ -142,10 +158,13 @@ jobs:
           python-version: "3.15"
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-suffix: ${{ github.job }}
 
       - name: Run dependency check
-        run: uv run --no-project --with packaging scripts/check_deps.py
+        run: uv run --only-group packaging scripts/check_deps.py
 
   check-util-api:
     name: check-util-api
@@ -168,10 +187,13 @@ jobs:
           python-version: "3.15"
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-suffix: ${{ github.job }}
 
       - name: Check util public API
-        run: uvx --with tox-uv tox -e check-util-api
+        run: uv run --only-group tox tox -e check-util-api
 
   license-header-check:
     name: license-header-check
@@ -189,10 +211,13 @@ jobs:
           python-version: "3.15"
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-suffix: ${{ github.job }}
 
       - name: Check license headers
-        run: uvx --with tox-uv tox -e license-header-check
+        run: uv run --only-group tox tox -e license-header-check
 
   check-versions:
     name: check-versions
@@ -210,8 +235,11 @@ jobs:
           python-version: "3.15"
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-suffix: ${{ github.job }}
 
       - name: Check versions
-        run: uvx --with tox-uv tox -e check-versions
+        run: uv run --only-group tox tox -e check-versions
 

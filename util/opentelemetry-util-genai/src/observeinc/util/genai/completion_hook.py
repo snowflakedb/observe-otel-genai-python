@@ -29,7 +29,7 @@ from observeinc.util.genai.types import (
     OutputMessage,
     ToolDefinition,
 )
-from opentelemetry._logs import LogRecord
+from opentelemetry.logs import LogRecord
 from opentelemetry.trace import Span
 from opentelemetry.util._importlib_metadata import (
     entry_points,  # pyright: ignore[reportUnknownVariableType]

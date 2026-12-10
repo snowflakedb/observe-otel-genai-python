@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import timeit
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 
 from observeinc.util.genai._instruments import _Instruments
 from observeinc.util.genai._invocation import (
@@ -17,12 +17,9 @@ from observeinc.util.genai.types import (
     InputMessage,
     OutputMessage,
 )
-from observeinc.util.genai.utils import (
-    ContentCapturingMode,
-    gen_ai_json_dumps,
-)
-from opentelemetry._logs import Logger
+from observeinc.util.genai.utils import ContentCapturingMode
 from opentelemetry.context import Context
+from opentelemetry.logs import Logger
 from opentelemetry.semconv._incubating.attributes import (
     gen_ai_attributes as GenAI,
 )
@@ -142,15 +139,11 @@ class WorkflowInvocation(GenAIInvocation):
         optional_attrs = (
             (
                 GenAI.GEN_AI_INPUT_MESSAGES,
-                gen_ai_json_dumps([asdict(m) for m in self.input_messages])
-                if self.input_messages
-                else None,
+                self.input_messages or None,
             ),
             (
                 GenAI.GEN_AI_OUTPUT_MESSAGES,
-                gen_ai_json_dumps([asdict(m) for m in self.output_messages])
-                if self.output_messages
-                else None,
+                self.output_messages or None,
             ),
         )
         return {

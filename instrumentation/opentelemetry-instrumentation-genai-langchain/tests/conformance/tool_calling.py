@@ -25,7 +25,7 @@ from observeinc.test_util_genai.conformance import (
 )
 from observeinc.test_util_genai.instrumentor import instrument
 from observeinc.util.genai.handler import TelemetryHandler
-from opentelemetry.sdk._logs import LoggerProvider
+from opentelemetry.sdk.logs import LoggerProvider
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.trace import TracerProvider
 

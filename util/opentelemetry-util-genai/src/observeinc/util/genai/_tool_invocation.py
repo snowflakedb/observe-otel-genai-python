@@ -10,12 +10,14 @@ from observeinc.util.genai._instruments import _Instruments
 from observeinc.util.genai._invocation import (
     Error,
     GenAIInvocation,
-    _json_dumps_unless_str,
 )
-from observeinc.util.genai.completion_hook import CompletionHook
-from observeinc.util.genai.utils import ContentCapturingMode
-from opentelemetry._logs import Logger
+from observeinc.util.genai.completion_hook import _NoOpCompletionHook
+from observeinc.util.genai.utils import (
+    ContentCapturingMode,
+    object_to_any_value,
+)
 from opentelemetry.context import Context
+from opentelemetry.logs import Logger
 from opentelemetry.semconv._incubating.attributes import (
     gen_ai_attributes as GenAI,
 )
@@ -64,12 +66,13 @@ class ToolInvocation(GenAIInvocation):
     - error.type: Error type if operation failed (Conditionally Required)
     """
 
+    _exception_event_name = "gen_ai.execute_tool.exception"
+
     def __init__(
         self,
         tracer: Tracer,
         instruments: _Instruments,
         logger: Logger,
-        completion_hook: CompletionHook,
         name: str,
         *,
         tool_type: str | None = None,
@@ -108,7 +111,7 @@ class ToolInvocation(GenAIInvocation):
             tracer,
             instruments,
             logger,
-            completion_hook,
+            _NoOpCompletionHook(),
             operation_name=_operation_name,
             span_name=f"{_operation_name} {name}" if name else _operation_name,
             span_kind=SpanKind.INTERNAL,
@@ -196,13 +199,13 @@ class ToolInvocation(GenAIInvocation):
             (GenAI.GEN_AI_AGENT_NAME, self._data.agent_name),
             (
                 GenAI.GEN_AI_TOOL_CALL_ARGUMENTS,
-                _json_dumps_unless_str(self.arguments)
+                object_to_any_value(self.arguments)
                 if capture_content_on_span
                 else None,
             ),
             (
                 GenAI.GEN_AI_TOOL_CALL_RESULT,
-                _json_dumps_unless_str(self.tool_result)
+                object_to_any_value(self.tool_result)
                 if capture_content_on_span
                 else None,
             ),
