@@ -54,8 +54,8 @@ from observeinc.util.genai.user_id import using_user_id
 from observeinc.util.genai.utils import get_content_capturing_mode
 from opentelemetry import trace
 from opentelemetry.metrics import Instrument
-from opentelemetry.sdk._logs import LoggerProvider
-from opentelemetry.sdk._logs.export import (
+from opentelemetry.sdk.logs import LoggerProvider
+from opentelemetry.sdk.logs.export import (
     InMemoryLogRecordExporter,
     SimpleLogRecordProcessor,
 )

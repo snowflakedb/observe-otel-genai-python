@@ -20,12 +20,12 @@ import logging
 import os
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from types import TracebackType
-from typing import Any, Final, cast
+from typing import Any, Final, Never, cast
 
 from observeinc.util.genai._invocation import _GEN_AI_PROMPT_VARIABLE_PREFIX
 from observeinc.util.genai.utils import gen_ai_json_dumps
-from opentelemetry._logs import Logger, LogRecord, SeverityNumber
 from opentelemetry.context import Context
+from opentelemetry.logs import Logger, LogRecord, SeverityNumber
 from opentelemetry.semconv._incubating.attributes import (
     gen_ai_attributes as GenAI,
 )
@@ -259,6 +259,9 @@ class _ContentLimitTracer(Tracer):
         start_time: int | None = None,
         record_exception: bool = True,
         set_status_on_exception: bool = True,
+        *,
+        _type: str | None = None,
+        **_kwargs: Never,
     ) -> Span:
         return _ContentLimitSpan(
             self._tracer.start_span(
@@ -270,6 +273,7 @@ class _ContentLimitTracer(Tracer):
                 start_time,
                 record_exception,
                 set_status_on_exception,
+                _type=_type,
             ),
             self._limit,
         )
@@ -286,6 +290,9 @@ class _ContentLimitTracer(Tracer):
         record_exception: bool = True,
         set_status_on_exception: bool = True,
         end_on_exit: bool = True,
+        *,
+        _type: str | None = None,
+        **_kwargs: Never,
     ) -> Iterator[Span]:
         span = self.start_span(
             name=name,
@@ -296,6 +303,7 @@ class _ContentLimitTracer(Tracer):
             start_time=start_time,
             record_exception=record_exception,
             set_status_on_exception=set_status_on_exception,
+            _type=_type,
         )
         with use_span(
             span,
@@ -383,6 +391,7 @@ class _ContentLimitLogger(Logger):
         context: Context | None = None,
         severity_number: SeverityNumber | None = None,
         event_name: str | None = None,
+        **_kwargs: Never,
     ) -> bool:
         return True
 
@@ -399,6 +408,7 @@ class _ContentLimitLogger(Logger):
         attributes: Mapping[str, AnyValue] | None = None,
         event_name: str | None = None,
         exception: BaseException | None = None,
+        **_kwargs: Never,
     ) -> None:
         if record is None:
             record = LogRecord(
@@ -410,6 +420,7 @@ class _ContentLimitLogger(Logger):
                 body=body,
                 attributes=attributes,
                 event_name=event_name,
+                exception=exception,
             )
         else:
             record = copy.copy(record)

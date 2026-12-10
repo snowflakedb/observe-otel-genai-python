@@ -17,8 +17,8 @@ from observeinc.util.genai.environment_variables import (
 from observeinc.util.genai.handler import TelemetryHandler
 from observeinc.util.genai.invocation import GenAIInvocation
 from observeinc.util.genai.types import ContentCapturingMode
-from opentelemetry.sdk._logs import LoggerProvider
-from opentelemetry.sdk._logs.export import (
+from opentelemetry.sdk.logs import LoggerProvider
+from opentelemetry.sdk.logs.export import (
     InMemoryLogRecordExporter,
     SimpleLogRecordProcessor,
 )
