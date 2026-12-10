@@ -80,7 +80,9 @@ own `pyproject.toml` and `tests/`. The util package follows the equivalent layou
 - Use compatible release specifiers (e.g., `~= x.y` or `>= x.y.z, < (x+1)`) that pin the major version and allow minor/patch updates.
 - Avoid pinning versions to exact patch ranges (like `== x.y.z` or `~= x.y.z`) in `pyproject.toml` unless strictly necessary.
 - Keep version requirements for shared OpenTelemetry packages (e.g., `opentelemetry-api`, `opentelemetry-instrumentation`, and `opentelemetry-semantic-conventions`) consistent across all packages.
-- For OpenTelemetry-owned beta/pre-release packages (e.g., `opentelemetry-instrumentation`, `opentelemetry-semantic-conventions`, `observe-util-genai`), use `>=` specifiers and pin the upper boundary to the next major version (e.g., `>= 0.64b0, <1` for `0.x` packages, or `>= 1.0b0, <2` for `1.x` packages) rather than using `~=`.
+- For OpenTelemetry-owned beta/pre-release packages (e.g., `opentelemetry-instrumentation`, `opentelemetry-semantic-conventions`), use `>=` specifiers and pin the upper boundary to the next major version (e.g., `>= 0.64b0, <1` for `0.x` packages, or `>= 1.0b0, <2` for `1.x` packages) rather than using `~=`.
+- Instrumentations pin `observe-util-genai` to the current util minor (e.g., `>= 0.1.0, <0.2`).
+  A minor release moves the pin; `scripts/check_deps.py` enforces it.
 - To use an API newer than the declared floor, import it conditionally and no-op on older
   versions. Don't keep shims for versions below the floor.
 
@@ -165,7 +167,7 @@ test envs (`-oldest` and `-latest`, plus `-conformance` if it ships scenarios) â
 the CI gates.
 
 If you change `util/opentelemetry-util-genai`, also run `uv run tox -e check-util-api`. Instrumentations
-released before the util minor pin accept any util version below 2, so removing or changing a public object can
+released before the util minor pin accept any util version below 1, so removing or changing a public object can
 break them on import. If the break is intended, say in the PR which released instrumentations you
 checked. A maintainer then adds the `Approve Public API check` label to skip the CI job.
 

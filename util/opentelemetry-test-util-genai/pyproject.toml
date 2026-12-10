@@ -19,7 +19,7 @@ dependencies = [
   "opentelemetry-sdk ~= 1.46",
   "opentelemetry-semantic-conventions >= 0.64b0, <1",
   "opentelemetry-test-utils >= 0.67b0, <1",
-  "observe-util-genai >= 0.1.0, <1",
+  "observe-util-genai >= 0.1.0",
   "pytest >= 8",
   "PyYAML >= 6.0.2",
 ]

@@ -184,7 +184,7 @@ def check_oldest_local_installs(
     ):
         errors.append(
             f"{pkg_dir.name}: tests/requirements.oldest.txt must install {UTIL_GENAI} "
-            f"from the workspace (-e util/{UTIL_GENAI})."
+            "from the workspace (-e util/opentelemetry-util-genai)."
         )
 
     for name, line in local_pkgs.items():

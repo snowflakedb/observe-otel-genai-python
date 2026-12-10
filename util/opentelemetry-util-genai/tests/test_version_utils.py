@@ -256,7 +256,7 @@ version={version}
 
 
 class TestBumpPinsUtilGenai(unittest.TestCase):
-    UTIL = "opentelemetry-util-genai"
+    UTIL = "observe-util-genai"
 
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
@@ -336,11 +336,11 @@ class TestBumpPinsUtilGenai(unittest.TestCase):
         pyproject.write_text(
             "[project]\n"
             'name = "opentelemetry-instrumentation-test"\n'
-            "dependencies = ['opentelemetry_util_genai >= 1.4b0.dev, <1.5']\n"
+            "dependencies = ['observe_util_genai >= 1.4b0.dev, <1.5']\n"
             "[project.optional-dependencies]\n"
-            'extra = ["opentelemetry-util-genai[wrapt] >= 1.4b0.dev, <1.5"]\n'
+            'extra = ["observe-util-genai[wrapt] >= 1.4b0.dev, <1.5"]\n'
             "[tool.other]\n"
-            'names = ["opentelemetry-util-genai"]\n'
+            'names = ["observe-util-genai"]\n'
             "[tool.hatch.version]\n"
             'path = "src/version.py"\n',
             encoding="utf-8",
@@ -368,7 +368,7 @@ class TestBumpPinsUtilGenai(unittest.TestCase):
         pyproject.write_text(
             "[project]\n"
             'name = "opentelemetry-instrumentation-test"\n'
-            'dependencies = ["opentelemetry-util-genai >= 1.4b0.dev, <1.5; '
+            'dependencies = ["observe-util-genai >= 1.4b0.dev, <1.5; '
             'python_version >= \\"3.10\\""]\n'
             "[tool.hatch.version]\n"
             'path = "src/version.py"\n',

@@ -90,7 +90,7 @@ def parse_major_minor(version: str) -> tuple[int, int]:
     return int(match.group(1)), int(match.group(2))
 
 
-UTIL_GENAI = "opentelemetry-util-genai"
+UTIL_GENAI = "observe-util-genai"
 
 
 def util_genai_specifier(util_version: str) -> str:

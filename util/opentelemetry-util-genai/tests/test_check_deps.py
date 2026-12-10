@@ -23,7 +23,7 @@ finally:
 
 
 class TestCheckOldestLocalInstalls(unittest.TestCase):
-    UTIL = "opentelemetry-util-genai"
+    UTIL = "observe-util-genai"
 
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
@@ -223,7 +223,7 @@ class TestCheckLatestRequirements(unittest.TestCase):
 
 
 class TestCheckUtilGenaiPin(unittest.TestCase):
-    UTIL = "opentelemetry-util-genai"
+    UTIL = "observe-util-genai"
 
     def setUp(self):
         self.workspace_packages = {

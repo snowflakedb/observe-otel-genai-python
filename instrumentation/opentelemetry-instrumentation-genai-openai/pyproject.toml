@@ -26,7 +26,7 @@ dependencies = [
   "opentelemetry-api ~= 1.46",
   "opentelemetry-instrumentation >= 0.64b0, <1",
   "opentelemetry-semantic-conventions >= 0.64b0, <1",
-  "observe-util-genai[wrapt] >= 0.1.0, <1",
+  "observe-util-genai[wrapt] >= 0.1.0, <0.2",
 ]
 
 [project.optional-dependencies]
