@@ -429,6 +429,6 @@ def test_missing_wrapt_raises_helpful_import_error(
     fresh_module = importlib.util.module_from_spec(spec)
     with pytest.raises(
         ImportError,
-        match=r"opentelemetry\.util\.genai\.iterator_capture requires the 'wrapt' extra",
+        match=r"observeinc\.util\.genai\.iterator_capture requires the 'wrapt' extra",
     ):
         spec.loader.exec_module(fresh_module)
