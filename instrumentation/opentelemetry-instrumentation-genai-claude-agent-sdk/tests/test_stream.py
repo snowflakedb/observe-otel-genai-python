@@ -319,6 +319,11 @@ def turn_waiting_on_a_background_command() -> list[Any]:
     ]
 
 
+def content(value: Any) -> Any:
+    """A content attribute as plain lists and dicts."""
+    return json.loads(json.dumps(value))
+
+
 def metric_points(metric_reader: Any, name: str) -> list[Any]:
     data = metric_reader.get_metrics_data()
     return [
@@ -2328,7 +2333,7 @@ async def test_content_shape_matches_the_contract(
         spans.named("chat claude-sonnet-4-5"),
         key=lambda s: s.attributes["gen_ai.response.id"],
     )
-    out = json.loads(first.attributes["gen_ai.output.messages"])
+    out = content(first.attributes["gen_ai.output.messages"])
     assert out[0]["role"] == "assistant"
     part = out[0]["parts"][0]
     assert part["type"] == "tool_call"
@@ -2340,7 +2345,7 @@ async def test_content_shape_matches_the_contract(
         == "call-1"
     )
 
-    replayed = json.loads(second.attributes["gen_ai.input.messages"])
+    replayed = content(second.attributes["gen_ai.input.messages"])
     response_parts = [
         p
         for message in replayed
@@ -2385,7 +2390,7 @@ async def test_a_turn_with_text_and_a_tool_result_is_two_messages(
         for c in Spans(span_exporter).named("chat claude-sonnet-4-5")
         if c.attributes["gen_ai.response.id"] == "m2"
     )
-    replayed = json.loads(second.attributes["gen_ai.input.messages"])
+    replayed = content(second.attributes["gen_ai.input.messages"])
     by_role = {m["role"]: m for m in replayed}
     assert by_role["tool"]["parts"][0]["type"] == "tool_call_response"
     assert by_role["user"]["parts"][-1] == {
@@ -2421,7 +2426,7 @@ async def test_the_replayed_conversation_is_bounded(
         for c in Spans(span_exporter).named("chat claude-sonnet-4-5")
         if c.attributes["gen_ai.response.id"] == "last"
     )
-    replayed = json.loads(last.attributes["gen_ai.input.messages"])
+    replayed = content(last.attributes["gen_ai.input.messages"])
     assert len(replayed) == 40
     # The bound trims the oldest, so the most recent step is still there.
     assert any(
@@ -2453,7 +2458,7 @@ async def test_compaction_drops_the_turns_it_replaced(
         for c in Spans(span_exporter).named("chat claude-sonnet-4-5")
         if c.attributes["gen_ai.response.id"] == "m3"
     )
-    replayed = third.attributes["gen_ai.input.messages"]
+    replayed = json.dumps(third.attributes["gen_ai.input.messages"])
     assert "before the boundary" not in replayed
     assert "after" in replayed
 
@@ -2480,14 +2485,13 @@ async def test_streaming_input_seeds_the_root_from_the_replayed_turn(
         prompt=prompt(),
     )
     agent = Spans(span_exporter).one("invoke_agent claude-agent-sdk")
-    seeded = json.loads(agent.attributes["gen_ai.input.messages"])
+    seeded = content(agent.attributes["gen_ai.input.messages"])
     assert seeded == [
         {
             "role": "user",
             "parts": [
                 {"type": "text", "content": "summarize the incident report"}
             ],
-            "name": None,
         }
     ]
 
@@ -2529,7 +2533,7 @@ async def test_a_server_tool_is_content_not_an_execute_tool_span(
     )
     types = [
         part["type"]
-        for message in json.loads(first.attributes["gen_ai.output.messages"])
+        for message in content(first.attributes["gen_ai.output.messages"])
         for part in message["parts"]
     ]
     assert types == ["reasoning", "server_tool_call"]
@@ -2540,7 +2544,7 @@ async def test_a_server_tool_is_content_not_an_execute_tool_span(
     )
     replayed = [
         part["type"]
-        for message in json.loads(second.attributes["gen_ai.input.messages"])
+        for message in content(second.attributes["gen_ai.input.messages"])
         for part in message["parts"]
     ]
     assert "server_tool_call_response" in replayed
@@ -2568,14 +2572,12 @@ async def test_an_empty_assistant_turn_is_still_a_turn(
         c.attributes["gen_ai.response.id"]: c
         for c in Spans(span_exporter).named("chat claude-sonnet-4-5")
     }
-    first = json.loads(chats["m1"].attributes["gen_ai.output.messages"])
+    first = content(chats["m1"].attributes["gen_ai.output.messages"])
     assert first[0]["parts"] == [{"type": "reasoning", "content": ""}]
-    second = json.loads(chats["m2"].attributes["gen_ai.output.messages"])
+    second = content(chats["m2"].attributes["gen_ai.output.messages"])
     assert second[0]["parts"] == [{"type": "text", "content": ""}]
     # ...and the earlier turn is in the later call's replayed input.
-    assert (
-        len(json.loads(chats["m2"].attributes["gen_ai.input.messages"])) == 2
-    )
+    assert len(content(chats["m2"].attributes["gen_ai.input.messages"])) == 2
 
 
 @pytest.mark.asyncio
@@ -2706,7 +2708,7 @@ async def test_a_custom_system_prompt_is_captured(
         spans.one("chat claude-sonnet-4-5"),
         spans.one("invoke_agent claude-agent-sdk"),
     ):
-        assert json.loads(span.attributes["gen_ai.system_instructions"]) == [
+        assert content(span.attributes["gen_ai.system_instructions"]) == [
             {"type": "text", "content": "You are a linter."}
         ]
 
@@ -2730,7 +2732,7 @@ async def test_a_preset_system_prompt_is_named_not_quoted(
         ),
     )
     chat = Spans(span_exporter).one("chat claude-sonnet-4-5")
-    assert json.loads(chat.attributes["gen_ai.system_instructions"]) == [
+    assert content(chat.attributes["gen_ai.system_instructions"]) == [
         {
             "type": "claude_agent_sdk.system_prompt_source",
             "source": "preset",
@@ -2753,7 +2755,7 @@ async def test_a_system_prompt_file_records_its_path(
         ),
     )
     chat = Spans(span_exporter).one("chat claude-sonnet-4-5")
-    assert json.loads(chat.attributes["gen_ai.system_instructions"]) == [
+    assert content(chat.attributes["gen_ai.system_instructions"]) == [
         {
             "type": "claude_agent_sdk.system_prompt_source",
             "source": "file",
@@ -2774,7 +2776,7 @@ async def test_a_bare_string_system_prompt_is_captured(
         ),
     )
     chat = Spans(span_exporter).one("chat claude-sonnet-4-5")
-    assert json.loads(chat.attributes["gen_ai.system_instructions"]) == [
+    assert content(chat.attributes["gen_ai.system_instructions"]) == [
         {"type": "text", "content": "You are terse."}
     ]
 
@@ -3527,11 +3529,10 @@ async def test_the_next_turns_replayed_prompt_opens_the_next_turn(
     )
     first, second = Spans(span_exporter).named("invoke_agent claude-agent-sdk")
     assert "gen_ai.input.messages" not in first.attributes
-    assert json.loads(second.attributes["gen_ai.input.messages"]) == [
+    assert content(second.attributes["gen_ai.input.messages"]) == [
         {
             "role": "user",
             "parts": [{"type": "text", "content": "second question"}],
-            "name": None,
         }
     ]
 
