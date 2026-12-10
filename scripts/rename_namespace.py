@@ -39,7 +39,8 @@ CONFIG = Path(__file__).resolve().parent.parent / "pyproject.toml"
 def replacements() -> list[tuple[str, str]]:
     pairs = []
     for module in MODULES:
-        for sep in (".", "/"):
+        # The escaped dot is for regexes, such as in pytest.raises(match=...).
+        for sep in (".", "/", "\\."):
             path = module.replace(".", sep)
             pairs.append(
                 (f"opentelemetry{sep}{path}", f"{NAMESPACE}{sep}{path}")

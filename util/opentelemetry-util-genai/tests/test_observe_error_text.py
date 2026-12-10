@@ -8,6 +8,7 @@ fork."""
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from typing import Any
 
 import pytest
 
@@ -17,8 +18,8 @@ from observeinc.util.genai.environment_variables import (
 from observeinc.util.genai.handler import TelemetryHandler
 from observeinc.util.genai.invocation import GenAIInvocation
 from observeinc.util.genai.types import ContentCapturingMode
-from opentelemetry.sdk._logs import LoggerProvider
-from opentelemetry.sdk._logs.export import (
+from opentelemetry.sdk.logs import LoggerProvider
+from opentelemetry.sdk.logs.export import (
     InMemoryLogRecordExporter,
     SimpleLogRecordProcessor,
 )
@@ -41,6 +42,8 @@ OPERATIONS: dict[str, Callable[[TelemetryHandler], GenAIInvocation]] = {
     "remote_agent": lambda h: h.invoke_remote_agent("openai"),
     "workflow": lambda h: h.workflow("wf"),
 }
+# A failed workflow emits no exception event.
+WITH_EXCEPTION_EVENT = [name for name in OPERATIONS if name != "workflow"]
 
 
 @pytest.fixture
@@ -127,9 +130,57 @@ def test_the_event_only_log_event_carries_no_error_text(
     )
     invocation.fail(RuntimeError(SECRET))
 
-    (log,) = log_exporter.get_finished_logs()
-    record = log.log_record
+    (record,) = [
+        log.log_record
+        for log in log_exporter.get_finished_logs()
+        if log.log_record.event_name
+        == "gen_ai.client.inference.operation.details"
+    ]
     assert record.attributes is not None
     assert record.attributes["error.type"] == "RuntimeError"
     assert SECRET not in str(dict(record.attributes))
     assert record.body is None
+
+
+def _exception_event(log_exporter: InMemoryLogRecordExporter) -> Any:
+    (record,) = [
+        log.log_record
+        for log in log_exporter.get_finished_logs()
+        if (log.log_record.event_name or "").endswith(".exception")
+    ]
+    return record
+
+
+@pytest.mark.parametrize(
+    "mode", [ContentCapturingMode.NO_CONTENT, ContentCapturingMode.SPAN_ONLY]
+)
+@pytest.mark.parametrize("operation", WITH_EXCEPTION_EVENT)
+def test_an_exception_event_without_content_keeps_only_the_type(
+    make_handler: Callable[[ContentCapturingMode], TelemetryHandler],
+    log_exporter: InMemoryLogRecordExporter,
+    mode: ContentCapturingMode,
+    operation: str,
+) -> None:
+    OPERATIONS[operation](make_handler(mode)).fail(RuntimeError(SECRET))
+
+    record = _exception_event(log_exporter)
+    assert dict(record.attributes) == {"exception.type": "RuntimeError"}
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [ContentCapturingMode.EVENT_ONLY, ContentCapturingMode.SPAN_AND_EVENT],
+)
+@pytest.mark.parametrize("operation", WITH_EXCEPTION_EVENT)
+def test_an_exception_event_with_content_keeps_the_message(
+    make_handler: Callable[[ContentCapturingMode], TelemetryHandler],
+    log_exporter: InMemoryLogRecordExporter,
+    mode: ContentCapturingMode,
+    operation: str,
+) -> None:
+    OPERATIONS[operation](make_handler(mode)).fail(RuntimeError(SECRET))
+
+    record = _exception_event(log_exporter)
+    assert record.attributes["exception.type"] == "RuntimeError"
+    assert record.attributes["exception.message"] == SECRET
+    assert SECRET in record.attributes["exception.stacktrace"]

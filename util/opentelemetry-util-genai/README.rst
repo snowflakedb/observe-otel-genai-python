@@ -191,16 +191,21 @@ Context data classes accept two boolean parameters (defaulting to ``False``):
 Stream execution context
 ------------------------
 
+.. note::
+
+   ``observeinc.util.genai.stream`` requires the ``wrapt`` extra
+   (``pip install opentelemetry-util-genai[wrapt]``).
+
 ``SyncStreamWrapper`` and ``AsyncStreamWrapper`` scope each stream read and
 cleanup operation with ``_execution_context()``. Context is restored before
 returning a chunk to the consumer. Generator ``send``/``throw`` and
 ``asend``/``athrow`` also use this scope when the underlying stream supports them.
 
-For invocation-backed streams, pass the invocation to the base constructor
-(``super().__init__(stream, invocation)``) and call ``invocation.suspend()``
-before returning the stream. The base wrapper then makes the suspended invocation
-current during reads, cleanup and finalization of an abandoned stream, so no
-``_execution_context()`` override is needed.
+For invocation-backed streams, create the invocation with
+``_attach_to_context=False`` and pass it to the base constructor
+(``super().__init__(stream, invocation)``). The base wrapper then makes the
+invocation current during reads and cleanup, so no ``_execution_context()``
+override is needed.
 Keep finalization in the existing ``_on_stream_end`` and ``_on_stream_error`` hooks.
 
 
@@ -246,16 +251,17 @@ Set ``RetrievalInvocation.documents`` using
         invocation.documents = [RetrievalDocument(id="doc-1", score=0.9)]
 
 The model contains only the optional ``id`` and ``score`` fields; unset
-fields serialize as JSON ``null``. Documents are recorded in
-``gen_ai.retrieval.documents`` only in ``SPAN_ONLY`` or ``SPAN_AND_EVENT``
-content-capture mode. Passing dictionaries is deprecated, but existing
-dictionary payloads continue to serialize unchanged.
+fields are omitted when recorded. Documents are recorded as structured
+values in ``gen_ai.retrieval.documents`` only in ``SPAN_ONLY`` or
+``SPAN_AND_EVENT`` content-capture mode. Passing dictionaries is
+deprecated, but existing dictionary payloads continue to be recorded
+unchanged.
 
 
 Environment Variables
 ---------------------
 
-This package relies on environment variables to configure capturing of message content.
+Message content capture can be configured through the environment or programmatically.
 By default, message content will not be captured.
 Set the environment variable ``OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT`` to one of:
 
@@ -269,27 +275,70 @@ Set the environment variable ``OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTEN
 An error message can quote the prompt, so under ``NO_CONTENT`` and ``EVENT_ONLY``, which put no
 message content on spans, a failed span keeps its ERROR status and ``error.type`` but no status
 description. The ``gen_ai.client.inference.operation.details`` event carries ``error.type`` and
-never the message, in every mode. Specific to this fork.
+never the message, in every mode. The exception events, such as
+``gen_ai.client.inference.exception``, carry ``exception.message`` and ``exception.stacktrace``
+only under ``EVENT_ONLY`` and ``SPAN_AND_EVENT``, which put content on events; otherwise they carry
+only ``exception.type``. Specific to this fork.
+
+Alternatively, content capture can be configured programmatically by passing a
+``ContentCapturingMode`` as ``content_capturing_mode`` to ``TelemetryHandler``.
+The supplied mode takes precedence over the environment variable. Omit it or
+pass ``None`` to use the environment setting (default: ``NO_CONTENT``):
+
+.. code-block:: python
+
+    from observeinc.util.genai.handler import TelemetryHandler
+    from observeinc.util.genai.types import ContentCapturingMode
+
+    handler = TelemetryHandler(
+        content_capturing_mode=ContentCapturingMode.SPAN_AND_EVENT,
+    )
+
+Instrumentations also accept this option via
+``instrument(content_capturing_mode=ContentCapturingMode.SPAN_AND_EVENT)``.
 
 When a ``LoggerProvider`` is configured, the package emits ``gen_ai.client.inference.operation.details``
 events (with ``DEBUG`` severity) regardless of the content capturing mode. Message content is
-included (as dictionaries instead of JSON strings) only in ``EVENT_ONLY`` or ``SPAN_AND_EVENT`` mode.
+included as structured dictionaries in ``EVENT_ONLY`` or ``SPAN_AND_EVENT`` mode.
 To suppress these events while keeping a ``LoggerProvider`` active, configure your logger or
 ``LogRecordProcessor`` to filter them out (see `examples/suppress-inference-event
 <https://github.com/open-telemetry/opentelemetry-python-genai/tree/main/examples/suppress-inference-event>`_).
+
+When content capture is enabled, ``BlobPart.content`` carries raw ``bytes`` inside structured
+``AnyValue`` message dictionaries on both spans and log events. To truncate large ``bytes`` (and
+``str``) values without corrupting the surrounding message structure, set
+``OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT``, ``OTEL_SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT`` /
+``SpanLimits(max_span_attribute_length=...)``, or
+``OTEL_LOGRECORD_ATTRIBUTE_VALUE_LENGTH_LIMIT`` /
+``LogRecordLimits(max_log_record_attribute_length=...)``. Truncating ``bytes`` /
+``bytearray`` attribute values requires ``opentelemetry-api >= 1.46.0``.
+
+For realtime APIs, ``TelemetryHandler.realtime_inference()`` tracks one model generation turn
+and ``TelemetryHandler.user_speech()`` tracks one user utterance.
+``emit_realtime_session_started()`` and ``emit_realtime_session_ended()`` emit events when a
+session opens and closes. Pass the same ``realtime_session_id`` to all of them to tie one
+session together. Use ``TranscriptionPart`` for text transcripts of spoken audio.
+
+When an inference, embeddings, retrieval, fetch response, agent invocation, or tool execution
+operation fails with an exception, the package also emits the operation's exception event (for
+example ``gen_ai.client.inference.exception``) with ``WARN`` severity, carrying ``exception.type``,
+``exception.message``, and ``exception.stacktrace``. ``exception.message`` may contain sensitive
+information; this fork records it only when events carry content. The event is not emitted for failures reported without an exception, or for a
+``BaseException`` that is not an ``Exception``, such as cancellation.
 
 Content Length Limit
 ^^^^^^^^^^^^^^^^^^^^
 
 Each captured content attribute, such as ``gen_ai.input.messages``, ``gen_ai.tool.call.arguments``
-or ``gen_ai.retrieval.query.text``, is capped at 1,048,576 characters, on spans and on events. Set
-``OBSERVE_GENAI_MAX_CONTENT_LENGTH`` to another number of characters to change the cap, or to ``0``
-to turn it off. Specific to this fork.
+or ``gen_ai.retrieval.query.text``, is capped at 1,048,576 characters, measured as JSON, on spans
+and on events. Set ``OBSERVE_GENAI_MAX_CONTENT_LENGTH`` to another number of characters to change
+the cap, or to ``0`` to turn it off. Specific to this fork.
 
-A value over the cap stays valid JSON: the text inside messages, tool arguments and results is
+A value over the cap keeps its structure: the text inside messages, tool arguments and results is
 shortened and ends with ``…``, while roles, types, ids, names and finish reasons are kept. Tool
-definitions lose their ``parameters``, then their ``description``. A value that isn't JSON keeps its
-start and end, with ``...[truncated N chars]...`` in between. A trimmed attribute comes with
+definitions lose their ``parameters``, then their ``description``. A plain string keeps its start
+and end, with ``...[truncated N chars]...`` in between. Binary content in a trimmed value is
+recorded as base64 text. A trimmed attribute comes with
 ``<attribute>.truncated`` set to ``true`` and ``<attribute>.original_size_bytes``. The completion
 hook still gets the full content.
 
@@ -393,9 +442,10 @@ This package sets the following span attributes on LLM invocations:
 
 **Content attributes (sensitive, requires content capturing enabled):**
 
-- ``gen_ai.input.messages``: Str('[{"role": "user", "parts": [{"content": "hello world", "type": "text"}]}]')
-- ``gen_ai.output.messages``: Str('[{"role": "assistant", "parts": [{"content": "hello back", "type": "text"}], "finish_reason": "stop"}]')
-- ``gen_ai.system_instructions``: Str('[{"content": "You are a helpful assistant.", "type": "text"}]')
+- ``gen_ai.input.messages``: Slice([Map({"role": "user", "parts": [{"content": "hello world", "type": "text"}]})])
+- ``gen_ai.output.messages``: Slice([Map({"role": "assistant", "parts": [{"content": "hello back", "type": "text"}], "finish_reason": "stop"})])
+- ``gen_ai.system_instructions``: Slice([Map({"content": "You are a helpful assistant.", "type": "text"})])
+- ``gen_ai.prompt.variables``: Map({"user_name": "Alice", "language": "French"})
 
 **Error attributes:**
 
@@ -428,6 +478,11 @@ For embedding invocations, the following attributes are set:
 
 Capturing request iterators
 ---------------------------
+
+.. note::
+
+   ``observeinc.util.genai.iterator_capture`` requires the ``wrapt`` extra
+   (``pip install opentelemetry-util-genai[wrapt]``).
 
 Use ``IteratorCapture.from_property()`` for a named request property. It replaces
 that property's value in ``kwargs`` and records values as the SDK reads them.
@@ -474,9 +529,27 @@ Installation
 
     pip install observe-util-genai
 
-For upload support (requires ``fsspec``)::
+Optional Dependencies (Extras)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-    pip install "observe-util-genai[upload]"
+The base ``observe-util-genai`` package depends only on ``opentelemetry-api``
+and ``opentelemetry-semantic-conventions`` (suitable for native SDK/framework integrations
+that call ``TelemetryHandler`` directly without monkeypatching or proxy wrappers).
+
+Additional capabilities are provided via optional extras:
+
+- ``wrapt`` -- Installs ``wrapt`` for transparent object-proxy wrappers in
+  ``observeinc.util.genai.stream`` (``SyncStreamWrapper``, ``AsyncStreamWrapper``,
+  ``SyncStreamManagerWrapper``, ``AsyncStreamManagerWrapper``) and
+  ``observeinc.util.genai.iterator_capture`` (``IteratorCapture``)::
+
+      pip install "observe-util-genai[wrapt]"
+
+- ``upload`` -- Installs ``fsspec`` for the built-in ``upload`` completion hook
+  (``OTEL_INSTRUMENTATION_GENAI_COMPLETION_HOOK=upload``) to upload captured prompts and
+  completions to local or cloud object storage::
+
+      pip install "observe-util-genai[upload]"
 
 
 Design Document
