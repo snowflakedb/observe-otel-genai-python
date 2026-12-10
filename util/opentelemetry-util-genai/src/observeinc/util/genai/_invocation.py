@@ -349,11 +349,15 @@ class GenAIInvocation(AbstractContextManager["GenAIInvocation"]):
         ):
             return
         # Set after creation, it still has to reach the operations started
-        # under this one: those parented on self.context, and, while nothing
-        # else has been attached on top of it, those using the current context.
+        # under this one: those parented on self.context, and those using the
+        # current context. While another context is attached on top of this
+        # invocation's, the context is left alone: _detach only restores the
+        # context it attached.
         attached = self._span_context
-        self._span_context = with_conversation_id(value, attached)
-        if self._context_token is not None and get_current() is attached:
+        if self._context_token is None:
+            self._span_context = with_conversation_id(value, attached)
+        elif get_current() is attached:
+            self._span_context = with_conversation_id(value, attached)
             detach(self._context_token)
             self._context_token = attach(self._span_context)
 
