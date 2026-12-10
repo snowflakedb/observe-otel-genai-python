@@ -78,7 +78,7 @@ NOT_ALLOW_LISTED = {
     # Content the shared `content` list does not name yet.
     "gen_ai.retrieval.query.text",
     "gen_ai.retrieval.documents",
-    "gen_ai.prompt.variable.city",
+    "gen_ai.prompt.variables",
     # Free text, so left out on purpose.
     "gen_ai.request.stop_sequences",
     # Metadata pending review.

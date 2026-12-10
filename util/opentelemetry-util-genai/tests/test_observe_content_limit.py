@@ -1,8 +1,8 @@
 # Copyright Snowflake Inc.
 # SPDX-License-Identifier: Apache-2.0
 
-"""OBSERVE_GENAI_MAX_CONTENT_LENGTH caps each captured content attribute and
-keeps its JSON valid. Specific to this fork."""
+"""OBSERVE_GENAI_MAX_CONTENT_LENGTH caps the JSON size of each captured content
+attribute and keeps its structure. Specific to this fork."""
 
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ from observeinc.util.genai.types import (
     OutputMessage,
     TextPart,
 )
+from observeinc.util.genai.utils import gen_ai_json_dumps
 from opentelemetry.sdk.logs import LoggerProvider
 from opentelemetry.sdk.logs.export import (
     InMemoryLogRecordExporter,
@@ -110,11 +111,17 @@ def _user(text: str) -> InputMessage:
     return InputMessage(role="user", parts=[TextPart(content=text)])
 
 
-def _assert_trimmed(span: ReadableSpan, key: str, original: str) -> str:
+def _as_json(value: Any) -> Any:
+    return json.loads(
+        value if isinstance(value, str) else gen_ai_json_dumps(value)
+    )
+
+
+def _assert_trimmed(span: ReadableSpan, key: str, original: str) -> Any:
     attributes = span.attributes or {}
     value = attributes[key]
-    assert isinstance(value, str)
-    assert len(value) <= LIMIT
+    encoded = value if isinstance(value, str) else gen_ai_json_dumps(value)
+    assert len(encoded) <= LIMIT
     assert attributes[f"{key}.truncated"] is True
     assert attributes[f"{key}.original_size_bytes"] == len(
         original.encode("utf-8")
@@ -132,7 +139,7 @@ def _untrimmed_json(*messages: InputMessage) -> str:
                     for p in m.parts
                     if isinstance(p, TextPart)
                 ],
-                "name": m.name,
+                **({"name": m.name} if m.name is not None else {}),
             }
             for m in messages
         ],
@@ -145,8 +152,9 @@ def test_messages_keep_their_structure(telemetry: Telemetry) -> None:
     messages = [_user("a" * 500), _user("short")]
     span = telemetry.chat(messages)
 
-    value = _assert_trimmed(span, INPUT, _untrimmed_json(*messages))
-    trimmed = json.loads(value)
+    trimmed = _as_json(
+        _assert_trimmed(span, INPUT, _untrimmed_json(*messages))
+    )
     assert [m["role"] for m in trimmed] == ["user", "user"]
     assert [p["type"] for m in trimmed for p in m["parts"]] == ["text"] * 2
     long_text = trimmed[0]["parts"][0]["content"]
@@ -159,7 +167,9 @@ def test_content_under_the_limit_is_unchanged(telemetry: Telemetry) -> None:
     span = telemetry.chat([_user("hello")])
 
     attributes = span.attributes or {}
-    assert attributes[INPUT] == _untrimmed_json(_user("hello"))
+    assert _as_json(attributes[INPUT]) == json.loads(
+        _untrimmed_json(_user("hello"))
+    )
     assert f"{INPUT}.truncated" not in attributes
     assert f"{INPUT}.original_size_bytes" not in attributes
 
@@ -176,12 +186,11 @@ def test_only_the_attribute_over_the_limit_is_trimmed(
     attributes = span.attributes or {}
     assert f"{INPUT}.truncated" in attributes
     assert f"{GenAI.GEN_AI_OUTPUT_MESSAGES}.truncated" not in attributes
-    assert json.loads(str(attributes[GenAI.GEN_AI_OUTPUT_MESSAGES])) == [
+    assert _as_json(attributes[GenAI.GEN_AI_OUTPUT_MESSAGES]) == [
         {
             "role": "assistant",
             "parts": [{"content": "ok", "type": "text"}],
             "finish_reason": "stop",
-            "name": None,
         }
     ]
 
@@ -191,9 +200,8 @@ def test_escaped_text_still_fits(telemetry: Telemetry) -> None:
     span = telemetry.chat([_user("你好" * 300)])
 
     value = (span.attributes or {})[INPUT]
-    assert isinstance(value, str)
-    assert len(value) <= LIMIT
-    assert json.loads(value)[0]["role"] == "user"
+    assert len(gen_ai_json_dumps(value)) <= LIMIT
+    assert value[0]["role"] == "user"
 
 
 @pytest.mark.usefixtures("small_limit")
@@ -206,9 +214,7 @@ def test_the_oldest_messages_go_when_structure_alone_is_too_big(
     ]
     span = telemetry.chat(messages)
 
-    trimmed = json.loads(
-        _assert_trimmed(span, INPUT, _untrimmed_json(*messages))
-    )
+    trimmed = _assert_trimmed(span, INPUT, _untrimmed_json(*messages))
     assert 0 < len(trimmed) < 20
     assert trimmed[-1]["name"] == "m19"
 
@@ -229,7 +235,7 @@ def test_tool_definitions_drop_whole_fields(telemetry: Telemetry) -> None:
     key = GenAI.GEN_AI_TOOL_DEFINITIONS
     attributes = span.attributes or {}
     assert attributes[f"{key}.truncated"] is True
-    assert json.loads(str(attributes[key])) == [
+    assert _as_json(attributes[key]) == [
         {"name": "lookup", "type": "function"},
         {"name": "lookup", "type": "function"},
     ]
@@ -243,12 +249,10 @@ def test_tool_arguments_stay_valid_json(telemetry: Telemetry) -> None:
         tool.tool_result = "r" * 500
 
     span = telemetry.span()
-    trimmed = json.loads(
-        _assert_trimmed(
-            span,
-            GenAI.GEN_AI_TOOL_CALL_ARGUMENTS,
-            json.dumps(arguments, separators=(",", ":")),
-        )
+    trimmed = _assert_trimmed(
+        span,
+        GenAI.GEN_AI_TOOL_CALL_ARGUMENTS,
+        json.dumps(arguments, separators=(",", ":")),
     )
     assert trimmed["limit"] == 5
     assert trimmed["query"].startswith("qqq")
@@ -291,7 +295,9 @@ def test_the_default_limit_applies(telemetry: Telemetry) -> None:
     span = telemetry.chat([_user(text)])
 
     attributes = span.attributes or {}
-    assert len(str(attributes[INPUT])) <= DEFAULT_MAX_CONTENT_LENGTH
+    assert (
+        len(gen_ai_json_dumps(attributes[INPUT])) <= DEFAULT_MAX_CONTENT_LENGTH
+    )
     assert attributes[f"{INPUT}.truncated"] is True
 
 
@@ -303,7 +309,9 @@ def test_zero_turns_the_limit_off(
     span = telemetry.chat([_user(text)])
 
     attributes = span.attributes or {}
-    assert attributes[INPUT] == _untrimmed_json(_user(text))
+    assert _as_json(attributes[INPUT]) == json.loads(
+        _untrimmed_json(_user(text))
+    )
     assert f"{INPUT}.truncated" not in attributes
 
 

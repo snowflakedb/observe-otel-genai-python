@@ -3,13 +3,13 @@
 
 """A size cap on each captured content attribute. Specific to this fork.
 
-``OBSERVE_GENAI_MAX_CONTENT_LENGTH`` sets the cap in characters, and ``0``
-turns it off. A value over the cap keeps its JSON valid: only the text inside
-messages, tool arguments and results, and the like is shortened, while roles,
-types, ids and names are kept. A value that isn't JSON is cut in the middle.
-A trimmed attribute ``<key>`` is joined by ``<key>.truncated`` and
-``<key>.original_size_bytes``. Other Observe SDKs trim the same way, so keep
-them in sync.
+``OBSERVE_GENAI_MAX_CONTENT_LENGTH`` sets the cap in characters, measured as
+JSON, and ``0`` turns it off. A value over the cap keeps its structure: only
+the text inside messages, tool arguments and results, and the like is
+shortened, while roles, types, ids and names are kept. A plain string is cut
+in the middle. A trimmed attribute ``<key>`` is joined by ``<key>.truncated``
+and ``<key>.original_size_bytes``. Other Observe SDKs trim the same way, so
+keep them in sync.
 """
 
 from __future__ import annotations
@@ -22,8 +22,9 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from types import TracebackType
 from typing import Any, Final, Never, cast
 
-from observeinc.util.genai._invocation import _GEN_AI_PROMPT_VARIABLE_PREFIX
+from observeinc.util.genai._invocation import _GEN_AI_PROMPT_VARIABLES
 from observeinc.util.genai.utils import gen_ai_json_dumps
+from opentelemetry.attributes import BoundedAttributes
 from opentelemetry.context import Context
 from opentelemetry.logs import Logger, LogRecord, SeverityNumber
 from opentelemetry.semconv._incubating.attributes import (
@@ -59,6 +60,7 @@ _CONTENT_KEYS = _MESSAGE_KEYS | {
     GenAI.GEN_AI_TOOL_CALL_RESULT,
     GenAI.GEN_AI_RETRIEVAL_QUERY_TEXT,
     GenAI.GEN_AI_RETRIEVAL_DOCUMENTS,
+    _GEN_AI_PROMPT_VARIABLES,
 }
 _CONTENT_FIELDS = frozenset(
     {
@@ -111,11 +113,12 @@ def _limit_attributes(
     attributes: Mapping[str, Any], limit: int
 ) -> dict[str, Any]:
     limited = dict(attributes)
-    for key, value in attributes.items():
-        if key not in _CONTENT_KEYS and not key.startswith(
-            _GEN_AI_PROMPT_VARIABLE_PREFIX
-        ):
-            continue
+    # Measured as the SDK will record them: content models become plain
+    # mappings, and unset fields and invalid values are dropped.
+    content = BoundedAttributes(
+        attributes={k: v for k, v in attributes.items() if k in _CONTENT_KEYS}
+    )
+    for key, value in content.items():
         encoded = value if isinstance(value, str) else gen_ai_json_dumps(value)
         if len(encoded) <= limit:
             continue
