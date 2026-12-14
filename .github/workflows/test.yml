@@ -27,6 +27,7 @@ env:
     ) || 'main' }}
   CONTRIB_REPO_SHA: main
   PIP_EXISTS_ACTION: w
+  UV_LOCKED: "true"
 
 jobs:
 
@@ -49,7 +50,10 @@ jobs:
           python-version: "${{ matrix.python_version }}"
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-suffix: ${{ matrix.tox_env }}
 
       - name: Read pinned weaver version
         if: ${{ matrix.needs_weaver }}
@@ -77,6 +81,6 @@ jobs:
           echo "$RUNNER_TEMP/weaver-x86_64-unknown-linux-gnu" >> "$GITHUB_PATH"
 
       - name: Run tests
-        run: uvx --with tox-uv tox -e "${MATRIX_TOX_ENV}" -- -ra
+        run: uv run --only-group tox tox -e "${MATRIX_TOX_ENV}" -- -ra
         env:
           MATRIX_TOX_ENV: ${{ matrix.tox_env }}

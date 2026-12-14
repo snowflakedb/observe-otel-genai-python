@@ -1,7 +1,7 @@
 openai-agents~=0.24.0
 python-dotenv>=1.2.4
 
-opentelemetry-sdk~=1.45.1
-opentelemetry-exporter-otlp-proto-grpc~=1.45.1
+opentelemetry-sdk~=1.46.1
+opentelemetry-exporter-otlp-proto-grpc~=1.46.1
 observe-instrumentation-genai-openai
 observe-instrumentation-genai-openai-agents

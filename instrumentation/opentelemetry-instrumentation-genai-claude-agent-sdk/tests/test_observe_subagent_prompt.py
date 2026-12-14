@@ -17,6 +17,7 @@ import pytest
 from observeinc.util.genai.handler import TelemetryHandler
 
 from .test_recordings import RECORDINGS, replay
+from .test_stream import content
 
 BY_NAME = {path.stem: path for path in RECORDINGS}
 
@@ -65,7 +66,7 @@ def _subagent_chats(spans):
 def _user_texts(span) -> list[str]:
     return [
         part["content"]
-        for message in json.loads(span.attributes["gen_ai.input.messages"])
+        for message in content(span.attributes["gen_ai.input.messages"])
         if message["role"] == "user"
         for part in message["parts"]
         if part["type"] == "text"

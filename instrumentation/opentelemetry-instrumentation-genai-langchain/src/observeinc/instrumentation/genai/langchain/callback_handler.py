@@ -37,6 +37,7 @@ from observeinc.instrumentation.genai.langchain.utils import (
     _message_name,
     _normalize_role,
     extract_token_details,
+    extract_token_usage,
     is_stream_end_marker,
     make_input_message,
     make_last_output_message,
@@ -67,6 +68,7 @@ from observeinc.util.genai.utils import (
     tool_arguments_to_any_value,
 )
 from opentelemetry.context import Context
+from opentelemetry.util.types import AnyValue
 
 SUPPORTED_RAPI_RESPONSE_HEADERS = ("x-ms-served-model",)
 
@@ -391,7 +393,9 @@ class OpenTelemetryLangChainCallbackHandler(BaseCallbackHandler):
                 else:
                     # We create invoke_agent span for the initial chain for agent. All follow-up chains invoked for agent invocation will not create agent span.
                     self._invocation_manager.add_invocation_state(
-                        run_id, parent_run_id, None
+                        run_id,
+                        parent_run_id,
+                        None,
                     )
             elif agent_announcement is not None:
                 agent = self._telemetry_handler.invoke_local_agent(
@@ -410,13 +414,26 @@ class OpenTelemetryLangChainCallbackHandler(BaseCallbackHandler):
                 # parent-child traversal through _find_agent_context is not broken for
                 # any children of this node.
                 self._invocation_manager.add_invocation_state(
-                    run_id, parent_run_id, None
+                    run_id,
+                    parent_run_id,
+                    None,
                 )
         else:
             # For unclassified chains, we still want to track them in the invocation manager to maintain the parent-child relationships, even though we won't create spans for them.
             self._invocation_manager.add_invocation_state(
-                run_id, parent_run_id, None
+                run_id,
+                parent_run_id,
+                None,
             )
+
+        invocation = self._invocation_manager.get_invocation(run_id)
+        # Only create_agent/create_react_agent graphs report every model and tool call
+        # through callbacks; other agents may call models directly, so their counts are unknown.
+        if agent_announcement is not None and isinstance(
+            invocation, LocalAgentInvocation
+        ):
+            invocation.inference_calls = 0
+            invocation.tool_calls = 0
 
         if prompt_context := _extract_prompt_context(
             serialized,
@@ -599,6 +616,7 @@ class OpenTelemetryLangChainCallbackHandler(BaseCallbackHandler):
             parent_run_id=parent_run_id,
             invocation=llm_invocation,
         )
+        self._invocation_manager.record_agent_call(parent_run_id)
 
     def on_llm_new_token(
         self,
@@ -793,6 +811,30 @@ class OpenTelemetryLangChainCallbackHandler(BaseCallbackHandler):
                         )
 
                         llm_invocation.output_tokens = output_tokens
+                    elif (
+                        llm_invocation.input_tokens is None
+                        and llm_invocation.output_tokens is None
+                    ):
+                        llm_output = response.llm_output or {}
+                        for usage in (
+                            llm_output.get("token_usage"),
+                            llm_output.get("usage"),
+                            generation_info.get("usage_metadata")
+                            if generation_info is not None
+                            else None,
+                        ):
+                            if not isinstance(usage, Mapping):
+                                continue
+                            input_tokens, output_tokens = extract_token_usage(
+                                cast(Mapping[str, AnyValue], usage)
+                            )
+                            if (
+                                input_tokens is not None
+                                or output_tokens is not None
+                            ):
+                                llm_invocation.input_tokens = input_tokens
+                                llm_invocation.output_tokens = output_tokens
+                                break
 
         llm_invocation.output_messages = output_messages
         if finish_reasons:
@@ -845,6 +887,9 @@ class OpenTelemetryLangChainCallbackHandler(BaseCallbackHandler):
     ) -> None:
         if not self._enabled:
             return
+        self._invocation_manager.record_agent_call(
+            parent_run_id, tool_call=True
+        )
         name = "unknown"
         description = None
         if serialized is not None:

@@ -25,8 +25,8 @@ from observeinc.util.genai.types import (
     ToolDefinition,
 )
 from observeinc.util.genai.utils import ContentCapturingMode
-from opentelemetry._logs import Logger
 from opentelemetry.context import Context
+from opentelemetry.logs import Logger
 from opentelemetry.semconv._incubating.attributes import (
     gen_ai_attributes as GenAI,
 )
@@ -427,6 +427,8 @@ class LocalAgentInvocation(AgentInvocation):
         https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/gen-ai-agent-spans.md#invoke-agent-internal-span
     """
 
+    _exception_event_name = "gen_ai.invoke_agent.exception"
+
     def __init__(
         self,
         tracer: Tracer,
@@ -507,6 +509,8 @@ class RemoteAgentInvocation(AgentInvocation):
     Reference:
         https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/gen-ai-agent-spans.md#invoke-agent-client-span
     """
+
+    _exception_event_name = "gen_ai.client.invoke_agent.exception"
 
     def __init__(
         self,
@@ -654,11 +658,11 @@ class RemoteAgentInvocation(AgentInvocation):
 
     def _get_usage_attributes(self) -> dict[str, AttributeValue]:
         attrs = super()._get_usage_attributes()
-        if self._data.usage_cache_write_input_tokens is not None:
+        if self._data.usage_cache_write_input_tokens:
             attrs[_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS] = (
                 self._data.usage_cache_write_input_tokens
             )
-        if self._data.usage_cache_read_input_tokens is not None:
+        if self._data.usage_cache_read_input_tokens:
             attrs[GenAI.GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS] = (
                 self._data.usage_cache_read_input_tokens
             )

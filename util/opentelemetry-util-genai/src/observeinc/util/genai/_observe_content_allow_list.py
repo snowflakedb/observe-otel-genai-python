@@ -23,7 +23,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from functools import cache
 from importlib.resources import files
 from types import TracebackType
-from typing import TypeVar
+from typing import Never, TypeVar
 
 from observeinc.util.genai._instruments import _Instruments
 from observeinc.util.genai.environment_variables import (
@@ -31,8 +31,8 @@ from observeinc.util.genai.environment_variables import (
 )
 from observeinc.util.genai.types import ContentCapturingMode
 from observeinc.util.genai.utils import fq_exception_type
-from opentelemetry._logs import Logger, LogRecord, SeverityNumber
 from opentelemetry.context import Context
+from opentelemetry.logs import Logger, LogRecord, SeverityNumber
 from opentelemetry.metrics import Counter, Histogram
 from opentelemetry.semconv.attributes.exception_attributes import (
     EXCEPTION_TYPE,
@@ -121,6 +121,9 @@ class _AllowListTracer(Tracer):
         start_time: int | None = None,
         record_exception: bool = True,
         set_status_on_exception: bool = True,
+        *,
+        _type: str | None = None,
+        **_kwargs: Never,
     ) -> Span:
         return _AllowListSpan(
             self._tracer.start_span(
@@ -135,6 +138,7 @@ class _AllowListTracer(Tracer):
                 start_time,
                 record_exception,
                 set_status_on_exception,
+                _type=_type,
             )
         )
 
@@ -150,6 +154,9 @@ class _AllowListTracer(Tracer):
         record_exception: bool = True,
         set_status_on_exception: bool = True,
         end_on_exit: bool = True,
+        *,
+        _type: str | None = None,
+        **_kwargs: Never,
     ) -> Iterator[Span]:
         span = self.start_span(
             name=name,
@@ -160,6 +167,7 @@ class _AllowListTracer(Tracer):
             start_time=start_time,
             record_exception=record_exception,
             set_status_on_exception=set_status_on_exception,
+            _type=_type,
         )
         with use_span(
             span,
@@ -283,6 +291,7 @@ class _AllowListLogger(Logger):
         context: Context | None = None,
         severity_number: SeverityNumber | None = None,
         event_name: str | None = None,
+        **_kwargs: Never,
     ) -> bool:
         return True
 
@@ -299,6 +308,7 @@ class _AllowListLogger(Logger):
         attributes: Mapping[str, AnyValue] | None = None,
         event_name: str | None = None,
         exception: BaseException | None = None,
+        **_kwargs: Never,
     ) -> None:
         if record is not None:
             timestamp = record.timestamp

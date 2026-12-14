@@ -21,9 +21,10 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
 
 
 class _Span:
-    def __init__(self, span_data: Any) -> None:
+    def __init__(self, span_data: Any, parent_id: str | None = None) -> None:
         self.span_data = span_data
         self.span_id = f"span-{id(self)}"
+        self.parent_id = parent_id
 
 
 def test_a_tool_inside_an_agent_records_its_name(
@@ -33,7 +34,10 @@ def test_a_tool_inside_an_agent_records_its_name(
         TelemetryHandler(tracer_provider=tracer_provider), provider="openai"
     )
     agent = _Span(AgentSpanData(name="triage"))
-    tool = _Span(FunctionSpanData(name="get_weather", input=None, output=None))
+    tool = _Span(
+        FunctionSpanData(name="get_weather", input=None, output=None),
+        parent_id=agent.span_id,
+    )
 
     processor.on_span_start(agent)
     processor.on_span_start(tool)

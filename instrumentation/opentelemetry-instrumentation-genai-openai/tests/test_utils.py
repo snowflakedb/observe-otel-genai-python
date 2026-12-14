@@ -48,6 +48,11 @@ _REAL_PNG_BYTES = base64.b64decode(_REAL_PNG_B64)
 DEFAULT_MODEL = "gpt-4o-mini"
 DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
 REASONING_MODEL = "gpt-5.1"
+# Chat models such as DEFAULT_MODEL are not served on /v1/completions.
+COMPLETION_MODEL = "gpt-3.5-turbo-instruct"
+TEXT_COMPLETION_OPERATION_NAME = (
+    GenAIAttributes.GenAiOperationNameValues.TEXT_COMPLETION.value
+)
 FETCH_RESPONSE_OPERATION_NAME = "fetch_response"
 # TODO: use the semconv constant once released in
 # opentelemetry-semantic-conventions. Added to the GenAI semantic conventions
@@ -73,6 +78,7 @@ CACHEABLE_MESSAGES = [
     {"role": "user", "content": "Reply with OK only."},
 ]
 USER_ONLY_PROMPT = [{"role": "user", "content": "Say this is a test"}]
+COMPLETION_PROMPT = USER_ONLY_PROMPT[0]["content"]
 COMPACTED_INPUT = [
     *USER_ONLY_PROMPT,
     {
@@ -107,13 +113,12 @@ USER_ONLY_EXPECTED_INPUT_MESSAGES = [
                 "content": USER_ONLY_PROMPT[0]["content"],
             }
         ],
-        "name": None,
     }
 ]
-# Canonical base64, so the payloads round-trip unchanged through the span
-# attribute (the GenAI JSON encoder re-encodes blob bytes).
 _WAV_B64 = "ZmFrZSB3YXYgYnl0ZXM="  # b"fake wav bytes"
+_WAV_BYTES = base64.b64decode(_WAV_B64)
 _PDF_B64 = "JVBERi0xLjQK"  # b"%PDF-1.4\n"
+_PDF_BYTES = base64.b64decode(_PDF_B64)
 AUDIO_AND_FILE_PROMPT = [
     {
         "role": "user",
@@ -146,11 +151,10 @@ AUDIO_AND_FILE_EXPECTED_INPUT_MESSAGES = [
                 "type": "blob",
                 "mime_type": "audio/wav",
                 "modality": "audio",
-                "content": _WAV_B64,
+                "content": _WAV_BYTES,
             },
             {
                 "type": "file",
-                "mime_type": None,
                 "modality": "document",
                 "file_id": "file-123",
             },
@@ -158,10 +162,9 @@ AUDIO_AND_FILE_EXPECTED_INPUT_MESSAGES = [
                 "type": "blob",
                 "mime_type": "application/pdf",
                 "modality": "document",
-                "content": _PDF_B64,
+                "content": _PDF_BYTES,
             },
         ],
-        "name": None,
     }
 ]
 
@@ -190,11 +193,10 @@ MULTIMODAL_EXPECTED_INPUT_MESSAGES = [
             {
                 "mime_type": "image/png",
                 "modality": "image",
-                "content": _REAL_PNG_B64,
+                "content": _REAL_PNG_BYTES,
                 "type": "blob",
             },
         ],
-        "name": None,
     }
 ]
 WEATHER_TOOL_PROMPT = [
@@ -213,7 +215,6 @@ WEATHER_TOOL_EXPECTED_INPUT_MESSAGES = [
                 "content": WEATHER_TOOL_PROMPT[0]["content"],
             }
         ],
-        "name": None,
     },
     {
         "role": "user",
@@ -223,7 +224,6 @@ WEATHER_TOOL_EXPECTED_INPUT_MESSAGES = [
                 "content": WEATHER_TOOL_PROMPT[1]["content"],
             }
         ],
-        "name": None,
     },
 ]
 
@@ -606,7 +606,6 @@ EXPECTED_TOOL_LOOP_INPUT_MESSAGES = [
     {
         "role": "user",
         "parts": [{"type": "text", "content": TOOL_LOOP_PROMPT}],
-        "name": None,
     },
     {
         "role": "assistant",
@@ -618,7 +617,6 @@ EXPECTED_TOOL_LOOP_INPUT_MESSAGES = [
                 "arguments": {"location": "Seattle, WA"},
             }
         ],
-        "name": None,
     },
     {
         "role": "tool",
@@ -629,7 +627,6 @@ EXPECTED_TOOL_LOOP_INPUT_MESSAGES = [
                 "response": TOOL_LOOP_OUTPUT,
             }
         ],
-        "name": None,
     },
 ]
 
@@ -685,7 +682,6 @@ EXPECTED_CUSTOM_TOOL_INPUT_MESSAGES = [
                 "arguments": CUSTOM_TOOL_INPUT,
             }
         ],
-        "name": None,
     },
     {
         "role": "tool",
@@ -696,7 +692,6 @@ EXPECTED_CUSTOM_TOOL_INPUT_MESSAGES = [
                 "response": CUSTOM_TOOL_OUTPUT,
             }
         ],
-        "name": None,
     },
 ]
 
@@ -781,7 +776,10 @@ def assert_completion_attributes(
 
 
 def assert_messages_attribute(actual, expected):
-    assert json.loads(actual) == expected
+    from observeinc.test_util_genai.content import _to_json_like
+
+    assert isinstance(actual, tuple)
+    assert _to_json_like(actual, "messages") == expected
 
 
 def format_simple_expected_output_message(
@@ -797,8 +795,15 @@ def format_simple_expected_output_message(
                 }
             ],
             "finish_reason": finish_reason,
-            "name": None,
         }
+    ]
+
+
+def format_text_output_messages(*texts: str):
+    # Finish reasons are reported in gen_ai.response.finish_reasons only.
+    return [
+        {"role": "assistant", "parts": [{"type": "text", "content": text}]}
+        for text in texts
     ]
 
 

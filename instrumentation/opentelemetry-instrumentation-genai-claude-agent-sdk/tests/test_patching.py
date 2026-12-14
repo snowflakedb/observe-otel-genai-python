@@ -39,6 +39,8 @@ from observeinc.instrumentation.genai.claude_agent_sdk import (
 )
 from observeinc.test_util_genai.instrumentor import instrument
 
+from .test_stream import content
+
 SESSION = "session-abc"
 MODEL = "claude-sonnet-4-5"
 ROOT = "invoke_agent claude-agent-sdk"
@@ -190,7 +192,7 @@ class FakeQuery:
 
 def first_input_text(span: Any) -> str:
     """The text of the first input message on a span."""
-    parsed = json.loads(span.attributes["gen_ai.input.messages"])
+    parsed = content(span.attributes["gen_ai.input.messages"])
     return parsed[0]["parts"][0]["content"]
 
 
@@ -248,7 +250,7 @@ def one_span(span_exporter: Any, name: str) -> Any:
 
 
 def message_text(span: Any, attribute: str) -> str:
-    return json.dumps(json.loads(span.attributes[attribute]))
+    return json.dumps(content(span.attributes[attribute]))
 
 
 # ─── fixtures ───────────────────────────────────────────────────────────────

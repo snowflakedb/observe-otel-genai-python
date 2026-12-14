@@ -187,9 +187,9 @@ always holds the version the next release will publish, with no `.dev` suffix.
 
 1. Open a PR that sets the new version in `eachdist.ini` and every
    `version.py`. For a patch release,
-   `python scripts/version_utils.py bump --patch` does both. Raise the
-   `observe-util-genai` floor in an instrumentation only if it needs the new
-   util.
+   `python scripts/version_utils.py bump --patch` does both. For a minor
+   release, also move the `observe-util-genai` requirement in every
+   instrumentation to the new minor (e.g. `>= 0.2.0, <0.3`).
 2. After it merges, run the **Build release artifacts** workflow on `main` from
    the Actions tab. It builds a wheel and an sdist for every published package
    and uploads them as the `dist` artifact. It fails if the packages don't

@@ -1,0 +1,1 @@
+Leave `exception.message` and `exception.stacktrace` off the exception events unless content goes to events (`EVENT_ONLY` or `SPAN_AND_EVENT`), since the error message can quote the prompt. Otherwise the event keeps only `exception.type`.
