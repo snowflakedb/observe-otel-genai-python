@@ -15,6 +15,34 @@ See [CONTRIBUTING.md](../../CONTRIBUTING.md#4-update-the-changelog) for details.
 
 <!-- changelog start -->
 
+## Version 0.2.0 (2026-12-14)
+
+Based on upstream
+[opentelemetry-python-genai](https://github.com/open-telemetry/opentelemetry-python-genai)
+at commit `7a576de9`.
+
+### Added
+
+- Add support for configuring content capture modes programmatically
+  ([#840](https://github.com/open-telemetry/opentelemetry-python-genai/pull/840))
+- Capture number of inference and tool calls on agent invocations
+  ([#1001](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1001))
+
+### Changed
+
+- Require `observe-util-genai` from the same minor release, `>= 0.2.0, <0.3`.
+  ([#1159](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1159))
+
+### Fixed
+
+- Capture token usage from llm_output and generation_info fallbacks on chat
+  ([#1163](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1163))
+- Report agents built with `deepagents` `create_deep_agent` as agents, not
+  workflows.
+- Report the provider of the base URL a `ChatOpenAI` was built with, so one
+  pointed at Snowflake Cortex or another OpenAI-compatible provider no longer
+  reports `openai`.
+
 ## Version 0.1.0 (2026-11-02)
 
 First release. It is based on upstream

@@ -15,6 +15,13 @@ See [CONTRIBUTING.md](../../CONTRIBUTING.md#4-update-the-changelog) for details.
 
 <!-- changelog start -->
 
+## Version 0.2.0 (2026-12-14)
+
+### Fixed
+
+- Report the provider of `ANTHROPIC_BASE_URL`, such as `snowflake` for
+  Snowflake Cortex, when no routing flag picks a hosting platform.
+
 ## Version 0.1.0 (2026-11-02)
 
 First release.
