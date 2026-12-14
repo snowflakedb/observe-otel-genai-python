@@ -15,6 +15,40 @@ See [CONTRIBUTING.md](../../CONTRIBUTING.md#4-update-the-changelog) for details.
 
 <!-- changelog start -->
 
+## Version 0.2.0 (2026-12-14)
+
+Based on upstream
+[opentelemetry-python-genai](https://github.com/open-telemetry/opentelemetry-python-genai)
+at commit `7a576de9`.
+
+### Added
+
+- Add support for configuring content capture modes programmatically
+  ([#840](https://github.com/open-telemetry/opentelemetry-python-genai/pull/840))
+- Trace legacy completions (`client.completions.create`), sync, async and
+  streamed, as `text_completion` operations.
+  ([#1137](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1137))
+
+### Changed
+
+- Require `observe-util-genai` from the same minor release, `>= 0.2.0, <0.3`.
+  ([#1159](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1159))
+- Require `opentelemetry-api ~= 1.46`.
+  ([#1175](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1175))
+
+### Fixed
+
+- Record `tool_call` instead of `tool_calls`/`function_call` in
+  `gen_ai.response.finish_reasons`.
+  ([#1049](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1049))
+- Fix chat spans from `chat.completions.stream()` not ending when the `with`
+  block is exited before the stream is fully read, and record exceptions raised
+  inside the block.
+  ([#1054](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1054))
+- Report `gen_ai.provider.name` from the base URL host, so an OpenAI client
+  pointed at Snowflake Cortex, Azure, Bedrock, Groq, DeepSeek, xAI, Mistral, or
+  Gemini no longer reports `openai`.
+
 ## Version 0.1.0 (2026-11-02)
 
 First release. It is based on upstream

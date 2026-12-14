@@ -15,6 +15,26 @@ See [CONTRIBUTING.md](../../CONTRIBUTING.md#4-update-the-changelog) for details.
 
 <!-- changelog start -->
 
+## Version 0.2.0 (2026-12-14)
+
+Based on upstream
+[opentelemetry-python-genai](https://github.com/open-telemetry/opentelemetry-python-genai)
+at commit `7a576de9`.
+
+### Added
+
+- Add support for configuring content capture modes programmatically
+  ([#840](https://github.com/open-telemetry/opentelemetry-python-genai/pull/840))
+- Record agent inference and tool call count metrics
+  ([#1000](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1000))
+
+### Changed
+
+- Require `observe-util-genai` from the same minor release, `>= 0.2.0, <0.3`.
+  ([#1159](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1159))
+- Require `opentelemetry-api ~= 1.46`.
+  ([#1175](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1175))
+
 ## Version 0.1.0 (2026-11-02)
 
 First release. It is based on upstream

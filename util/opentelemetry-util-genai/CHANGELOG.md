@@ -15,6 +15,109 @@ See [CONTRIBUTING.md](../../CONTRIBUTING.md#4-update-the-changelog) for details.
 
 <!-- changelog start -->
 
+## Version 0.2.0 (2026-12-14)
+
+Based on upstream
+[opentelemetry-python-genai](https://github.com/open-telemetry/opentelemetry-python-genai)
+at commit `7a576de9`.
+
+### Added
+
+- Add support for configuring content capture modes programmatically in
+  `TelemetryHandler`
+  ([#840](https://github.com/open-telemetry/opentelemetry-python-genai/pull/840))
+- Emit GenAI exception events when an operation fails with an exception.
+  ([#1015](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1015))
+- Expose `ContextData` in `observeinc.util.genai.invocation` as the base class
+  for invocation context data containers.
+  ([#1041](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1041))
+- Add `realtime_inference` and `user_speech` invocations, realtime session
+  started/ended events, and `TranscriptionPart` message part.
+  ([#1087](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1087))
+- Invocations created with ``_attach_to_context=False`` are made current by
+  ``with invocation:``, ``invocation.activate()``, and stream wrappers around
+  each read and close.
+  ([#1094](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1094))
+- Add `observeinc.util.genai.observe_provider.provider_from_host`, which names
+  the provider serving an OpenAI- or Anthropic-compatible API at a host.
+
+### Changed
+
+- BREAKING: Record structured GenAI content attributes (input/output messages,
+  system instructions, tool definitions, tool call arguments and result,
+  retrieval documents) as structured values instead of JSON strings.
+  ([#1013](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1013))
+- Move `wrapt` to an optional `observe-util-genai[wrapt]` extra (used by
+  `observeinc.util.genai.stream` and `observeinc.util.genai.iterator_capture`)
+  and remove the unused `opentelemetry-instrumentation` dependency from
+  `observe-util-genai`.
+  ([#1052](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1052))
+- ``invocation.activate()`` fails the invocation when an exception escapes the
+  block, and the completion hook runs with the invocation span current.
+  ([#1094](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1094))
+- BREAKING: Replace `gen_ai.prompt.variable.<key>` attributes with the
+  structured `gen_ai.prompt.variables` object attribute on inference spans and
+  events.
+  ([#1110](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1110))
+- GenAI content models now implement ``Mapping`` and are recorded on spans and
+  events without an extra conversion pass
+  ([#1133](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1133))
+- Use `enum.StrEnum` for `Modality` and `Role`. `str(Role.X)` now returns the
+  value.
+  ([#1167](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1167))
+- Require `opentelemetry-api ~= 1.46` and migrate to the stable
+  `opentelemetry.logs` API.
+  ([#1175](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1175))
+- Leave `exception.message` and `exception.stacktrace` off the exception events
+  unless content goes to events (`EVENT_ONLY` or `SPAN_AND_EVENT`), since the
+  error message can quote the prompt. Otherwise the event keeps only
+  `exception.type`.
+
+### Deprecated
+
+- Deprecate ``invocation.suspend()``; create invocations with
+  ``_attach_to_context=False`` and scope work with ``with invocation:`` or
+  ``invocation.activate()``.
+  ([#1094](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1094))
+
+### Removed
+
+- Remove `enrich_from_context` from `InferenceInvocation`,
+  `EmbeddingInvocation`, `RetrievalInvocation`, and `FetchResponseInvocation`.
+  ([#1041](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1041))
+- Remove the `completion_hook` parameter from `EmbeddingInvocation`,
+  `RetrievalInvocation`, and `ToolInvocation`. The positional parameters after
+  it, `provider` on `EmbeddingInvocation` and `name` on `ToolInvocation`, move
+  up one place.
+  ([#980](https://github.com/open-telemetry/opentelemetry-python-genai/pull/980))
+
+### Fixed
+
+- Preserve outer invocation typed attributes over colliding entries in
+  `attributes` and `metric_attributes` dictionaries when enriching from
+  context.
+  ([#1041](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1041))
+- Omit unset optional fields of GenAI message types when converting them with
+  `object_to_any_value`, instead of emitting `None`.
+  ([#1075](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1075))
+- Omit unset optional fields from the files written by the upload completion
+  hook, instead of writing `null`.
+  ([#1082](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1082))
+- Finishing an invocation inside a still-active nested scope no longer replaces
+  that scope's context with the caller's.
+  ([#1094](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1094))
+- `activate()` now fails the invocation when `GeneratorExit` escapes the block,
+  such as an async call whose coroutine is closed mid-await, instead of leaving
+  its span open.
+  ([#1096](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1096))
+- Stream wrappers no longer swallow errors from the wrapped stream's
+  ``close()`` when the caller's ``with`` block raises, matching uninstrumented
+  SDK streams.
+  ([#1115](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1115))
+- Omit zero `gen_ai.usage.cache_read.input_tokens` and
+  `gen_ai.usage.cache_write.input_tokens` on remote agent invocation spans.
+  ([#1141](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1141))
+
 ## Version 0.1.0 (2026-11-02)
 
 First release. It is based on upstream
