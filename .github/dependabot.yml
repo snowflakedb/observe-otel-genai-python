@@ -1,0 +1,16 @@
+# Only for dependencies upstream doesn't carry. Test pins that came from
+# upstream are moved by upstream's Renovate and reach us through the sync, so
+# updating them here too would conflict on every sync.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /instrumentation/opentelemetry-instrumentation-genai-claude-agent-sdk/tests
+    allow:
+      - dependency-name: claude-agent-sdk
+    schedule:
+      interval: daily
+    # Matches upstream's Renovate minimumReleaseAge.
+    cooldown:
+      default-days: 3
+    labels:
+      - Skip Changelog
