@@ -1,0 +1,16 @@
+id: util_genai
+friendly_name: "observe-util-genai"
+status: enabled
+allowed_folders:
+  - "util/opentelemetry-util-genai"
+excluded_folders: []
+allowed_file_extensions:
+  - ".py"
+  - ".rst"
+  - ".toml"
+rules:
+  - id: util-genai
+    friendly_name: "Util rules"
+    skill: .ai/review/skills/util-genai
+    status: enabled
+    critical: false

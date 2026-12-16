@@ -180,6 +180,11 @@ that makes the next sync cheap.
 Upstream's version bumps conflict with ours in `eachdist.ini` and every
 `version.py`. Keep our version.
 
+`.ai/review/` holds the rules ArcticOwl reviews our PRs with, adapted from
+upstream's Copilot review rules (`.github/instructions/` and
+`.github/copilot-instructions.md`). If a sync changes those, update
+`.ai/review/` to match.
+
 ## Releasing
 
 All published packages are released together under one version. `version.py`

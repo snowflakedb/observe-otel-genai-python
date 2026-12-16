@@ -1,0 +1,17 @@
+id: instrumentation
+friendly_name: "Instrumentation packages"
+status: enabled
+allowed_folders:
+  - "instrumentation"
+excluded_folders: []
+allowed_file_extensions:
+  - ".py"
+  - ".rst"
+  - ".toml"
+  - ".txt"
+rules:
+  - id: instrumentation
+    friendly_name: "Instrumentation rules"
+    skill: .ai/review/skills/instrumentation
+    status: enabled
+    critical: false

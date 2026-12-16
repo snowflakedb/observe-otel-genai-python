@@ -1,0 +1,20 @@
+id: general
+friendly_name: "General review rules"
+status: enabled
+allowed_folders: []
+excluded_folders: []
+allowed_file_extensions:
+  - ".py"
+  - ".rst"
+  - ".md"
+  - ".added"
+  - ".changed"
+  - ".deprecated"
+  - ".removed"
+  - ".fixed"
+rules:
+  - id: general
+    friendly_name: "Correctness, scope, fork hygiene"
+    skill: .ai/review/skills/general
+    status: enabled
+    critical: false
