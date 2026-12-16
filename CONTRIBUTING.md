@@ -180,6 +180,13 @@ that makes the next sync cheap.
 Upstream's version bumps conflict with ours in `eachdist.ini` and every
 `version.py`. Keep our version.
 
+The **Sync upstream** workflow runs this every night. When the sync has no
+conflicts it force-pushes the `sync-upstream` branch, and once a PR is open
+from that branch, it keeps the PR on the newest upstream commit and runs its
+CI. Otherwise it explains what's needed in the "Upstream sync needs attention"
+issue: opening that PR (the workflow can't), or resolving conflicts by running
+the sync yourself.
+
 `.ai/review/` holds the rules ArcticOwl reviews our PRs with, adapted from
 upstream's Copilot review rules (`.github/instructions/` and
 `.github/copilot-instructions.md`). If a sync changes those, update
