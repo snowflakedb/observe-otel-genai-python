@@ -176,8 +176,15 @@ class FakeQuery:
     picks up where the last one stopped.
     """
 
+    # Read by the SDK from 0.2.194 on; off unless the caller opts in with
+    # wait_for_background_agents.
+    read_until_idle = False
+
     def __init__(self, messages: list[dict[str, Any]]) -> None:
         self._messages = iter(messages)
+
+    def track_prompt(self, message: dict[str, Any]) -> dict[str, Any]:
+        return message
 
     async def receive_messages(self):
         for message in self._messages:
