@@ -1,0 +1,21 @@
+id: build_config
+friendly_name: "Build, test matrix, and CI config"
+status: enabled
+allowed_folders: []
+excluded_folders: []
+# Not ".yaml": every VCR cassette is a .yaml file.
+allowed_file_extensions:
+  - ".ini"
+  - ".toml"
+  - ".txt"
+  - ".cfg"
+  - ".json"
+  - ".yml"
+  - ".env"
+  - ".sh"
+rules:
+  - id: build-config
+    friendly_name: "Build and CI rules"
+    skill: .ai/review/skills/build-config
+    status: enabled
+    critical: false
