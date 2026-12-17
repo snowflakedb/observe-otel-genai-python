@@ -119,6 +119,7 @@ pr="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number /
 if [ -n "$pr" ]; then
   gh pr edit "$pr" --title "Sync upstream $range" --body-file "$pr_body"
   gh workflow run ci.yml --ref "$BRANCH"
+  gh workflow run breaking-changes.yml --ref "$BRANCH"
   close_report "#$pr is up to date with upstream $range."
   exit 0
 fi
