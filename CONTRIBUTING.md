@@ -180,7 +180,7 @@ that makes the next sync cheap.
 Upstream's version bumps conflict with ours in `eachdist.ini` and every
 `version.py`. Keep our version.
 
-The **Sync upstream** workflow runs this every night. When the sync has no
+The **Sync upstream** workflow runs this every Monday. When the sync has no
 conflicts it force-pushes the `sync-upstream` branch, and once a PR is open
 from that branch, it keeps the PR on the newest upstream commit and runs its
 CI. Otherwise it explains what's needed in the "Upstream sync needs attention"

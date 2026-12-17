@@ -66,11 +66,11 @@ conflicts="$(git diff --name-only --diff-filter=U | grep -vx uv.lock || true)"
 if [ -n "$conflicts" ]; then
   body="$(mktemp)"
   cat >"$body" <<EOF
-The nightly sync of upstream $range ([$commits commits]($compare_url)) has conflicts, so \`$BRANCH\` was not updated:
+The weekly sync of upstream $range ([$commits commits]($compare_url)) has conflicts, so \`$BRANCH\` was not updated:
 
 $(echo "$conflicts" | sed 's/^/- `/; s/$/`/')
 
-Run \`scripts/sync_upstream.sh\` locally, resolve them, and open a PR. The next nightly run after that merges picks up from there.
+Run \`scripts/sync_upstream.sh\` locally, resolve them, and open a PR. The next run after that merges picks up from there.
 EOF
   report "$body"
   exit 0
@@ -87,7 +87,7 @@ workflows="$(git diff --name-only HEAD~1 HEAD -- .github/workflows)"
 if [ -n "$workflows" ]; then
   body="$(mktemp)"
   cat >"$body" <<EOF
-The nightly sync of upstream $range ([$commits commits]($compare_url)) changes workflow files, which the workflow's token isn't allowed to push, so \`$BRANCH\` was not updated:
+The weekly sync of upstream $range ([$commits commits]($compare_url)) changes workflow files, which the workflow's token isn't allowed to push, so \`$BRANCH\` was not updated:
 
 $(echo "$workflows" | sed 's/^/- `/; s/$/`/')
 
@@ -101,7 +101,7 @@ pr_body="$(mktemp)"
 cat >"$pr_body" <<EOF
 Syncs upstream $range ([$commits commits]($compare_url)).
 
-Opened from the nightly "Sync upstream" workflow, which force-pushes \`$BRANCH\` with the newest upstream commit every night. Don't push to the branch by hand: the next run replaces it.
+Opened from the weekly "Sync upstream" workflow, which force-pushes \`$BRANCH\` with the newest upstream commit on every run. Don't push to the branch by hand: the next run replaces it.
 EOF
 deleted="$(sed -n '/^==> Keeping .* we deleted/,/^[^ ]/{/^    /s/^    //p}' "$sync_log")"
 if [ -n "$deleted" ]; then
@@ -138,6 +138,6 @@ body="$(mktemp)"
 cat >"$body" <<EOF
 \`$BRANCH\` holds upstream $range ([$commits commits]($compare_url)) with no conflicts. [Open the PR]($pr_url).
 
-After that, each nightly run updates the PR and starts its CI.
+After that, each weekly run updates the PR and starts its CI.
 EOF
 report "$body"

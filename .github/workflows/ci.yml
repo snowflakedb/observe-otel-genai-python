@@ -4,7 +4,7 @@ on:
   pull_request:
   merge_group:
     types: [checks_requested]
-  # Fork-only: scripts/nightly_sync.sh starts CI on the sync PR this way.
+  # Fork-only: scripts/sync_upstream_pr.sh starts CI on the sync PR this way.
   workflow_dispatch:
 
 permissions:
