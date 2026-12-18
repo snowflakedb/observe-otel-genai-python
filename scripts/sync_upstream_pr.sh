@@ -76,7 +76,7 @@ EOF
   exit 0
 fi
 
-if git diff --name-only --diff-filter=U | grep -qx uv.lock; then
+if grep -qx uv.lock < <(git diff --name-only --diff-filter=U); then
   git checkout --ours -- uv.lock
 fi
 uv lock
