@@ -187,6 +187,12 @@ CI. Otherwise it explains what's needed in the "Upstream sync needs attention"
 issue: opening that PR (the workflow can't), or resolving conflicts by running
 the sync yourself.
 
+The **Breaking changes** check fails when a PR adds a changelog entry that
+mentions a breaking change, which upstream marks with `BREAKING:`. Review the
+change, plan how to warn our users before the release that ships it, then add
+the `Approve breaking change` label. Upstream doesn't always mark breaking
+changes, so still read the upstream changelog on a sync PR.
+
 `.ai/review/` holds the rules ArcticOwl reviews our PRs with, adapted from
 upstream's Copilot review rules (`.github/instructions/` and
 `.github/copilot-instructions.md`). If a sync changes those, update

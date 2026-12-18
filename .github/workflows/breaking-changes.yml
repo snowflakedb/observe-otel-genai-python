@@ -1,0 +1,38 @@
+# Our own workflow, not synced from upstream.
+#
+# Fails when a PR adds a changelog entry that mentions a breaking change, so
+# someone reviews it and plans how to warn our users before we release it.
+# Add the "Approve breaking change" label once that's done.
+name: Breaking changes
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    branches:
+      - main
+  # scripts/sync_upstream_pr.sh starts this on the sync PR.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  breaking-changes:
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check for breaking changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || github.ref_name }}
+        run: scripts/check_breaking_changes.sh origin/main "$PR"
