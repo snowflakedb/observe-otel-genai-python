@@ -15,6 +15,12 @@
 #      can check none of them matter.
 #   2. Upstream changed a file we also changed. Left for you.
 #
+# We release on our own schedule, building each CHANGELOG.md from the changelog
+# fragments. Upstream's releases move its fragments into its CHANGELOG.md and
+# delete them, so the new copy keeps the old copy's CHANGELOG.md files and gets
+# back every fragment deleted since the last sync. A sync never changes our
+# CHANGELOG.md, and every upstream entry arrives as a fragment.
+#
 # Upstream is the source of truth: keep our patch set small, and drop a local
 # change once its upstream equivalent ships.
 #
@@ -74,6 +80,23 @@ old_dir="$(mktemp -d -t sync-upstream.XXXXXX)"
 new_dir="$(mktemp -d -t sync-upstream.XXXXXX)"
 trap 'git worktree remove --force "$old_dir"; git worktree remove --force "$new_dir"' EXIT
 
+# Run in a checkout of the new upstream commit: undoes upstream's releases since
+# the last sync, as described at the top.
+undo_upstream_releases() {
+  git ls-tree -r --name-only "$old_sha" | grep -E '(^|/)CHANGELOG\.md$' |
+    while read -r f; do
+      if [ -e "$f" ]; then git checkout -q "$old_sha" -- "$f"; fi
+    done
+  git log --format= --name-only --diff-filter=D "$old_sha..$new_sha" -- '*/.changelog/*' |
+    sort -u | while read -r f; do
+      if [ -n "$f" ] && [ ! -e "$f" ]; then
+        mkdir -p "$(dirname "$f")"
+        git show "$(git rev-list -1 "$new_sha" -- "$f")^:$f" >"$f"
+        git add -- "$f"
+      fi
+    done
+}
+
 # Checks out upstream commit $1 in directory $2, prunes and renames it, and prints
 # a commit holding the result. The commit has no parent: it only exists to give
 # the merge below its inputs.
@@ -81,6 +104,7 @@ prepare() {
   git worktree add -q --detach "$2" "$1"
   (
     cd "$2"
+    if [ "$1" = "$new_sha" ]; then undo_upstream_releases; fi
     {
       git ls-files -- instrumentation | grep -Ev "$KEEP_UNDER_INSTRUMENTATION" || true
       git ls-files -- .github/workflows | grep -Ev "$KEEP_WORKFLOWS" || true
@@ -135,6 +159,6 @@ Next:
                                    # "Sync upstream ${old_sha:0:8}..${new_sha:0:8}"
 
 main only takes PRs. Push the sync to a branch and open a PR with the
-"Skip Changelog" label (upstream releases edit CHANGELOG.md directly).
+"Skip Changelog" label (its changelog fragments are named after upstream PRs).
 To undo the sync instead: git reset --hard HEAD
 NEXT
