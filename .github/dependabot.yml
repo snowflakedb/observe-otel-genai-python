@@ -4,7 +4,7 @@
 version: 2
 updates:
   - package-ecosystem: pip
-    directory: /instrumentation/opentelemetry-instrumentation-genai-claude-agent-sdk/tests
+    directory: /instrumentation/opentelemetry-instrumentation-genai-claude-agent-sdk/tests/dependabot
     allow:
       - dependency-name: claude-agent-sdk
     schedule:
