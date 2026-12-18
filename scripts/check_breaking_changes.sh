@@ -26,7 +26,7 @@ echo "Changelog entries that mention a breaking change:"
 echo "$found"
 echo
 
-if gh pr view "$pr" --json labels --jq '.labels[].name' | grep -qxF "$LABEL"; then
+if grep -qxF "$LABEL" < <(gh pr view "$pr" --json labels --jq '.labels[].name'); then
   echo "Approved with the \"$LABEL\" label."
   exit 0
 fi
