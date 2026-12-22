@@ -39,4 +39,6 @@ jobs:
       - name: Sync
         env:
           GH_TOKEN: ${{ github.token }}
+          # Otherwise gh targets the upstream remote added above.
+          GH_REPO: ${{ github.repository }}
         run: scripts/sync_upstream_pr.sh
