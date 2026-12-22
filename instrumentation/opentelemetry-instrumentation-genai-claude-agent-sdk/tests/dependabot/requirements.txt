@@ -1,3 +1,3 @@
 # Dependabot updates this pin (see .github/dependabot.yml). It lives apart from
 # requirements.latest.txt because Dependabot can't read that file's -e lines.
-claude-agent-sdk==0.2.195
+claude-agent-sdk==0.2.200
