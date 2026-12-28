@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from observeinc.util.genai import _observe_content_limit
 from observeinc.util.genai._observe_content_limit import (
     DEFAULT_MAX_CONTENT_LENGTH,
     OBSERVE_GENAI_MAX_CONTENT_LENGTH,
@@ -328,3 +329,43 @@ def test_an_invalid_value_falls_back_to_the_default(
 
     assert f"{INPUT}.truncated" in (span.attributes or {})
     assert OBSERVE_GENAI_MAX_CONTENT_LENGTH in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        (
+            INPUT,
+            [
+                {"role": "user", "parts": [{"type": "text", "content": "hi"}]}
+                for _ in range(2000)
+            ],
+        ),
+        (GenAI.GEN_AI_TOOL_CALL_RESULT, list(range(5000))),
+        (GenAI.GEN_AI_TOOL_DEFINITIONS, [{"name": "t"} for _ in range(2000)]),
+    ],
+    ids=["messages", "numbers", "tool-definitions"],
+)
+def test_trimming_many_small_parts_encodes_each_a_few_times(
+    key: str, value: list[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    encoded = gen_ai_json_dumps(value)
+    limit = len(encoded) // 3
+    characters = 0
+
+    def counting_dumps(part: Any) -> str:
+        nonlocal characters
+        result = gen_ai_json_dumps(part)
+        characters += len(result)
+        return result
+
+    monkeypatch.setattr(
+        _observe_content_limit, "gen_ai_json_dumps", counting_dumps
+    )
+    # pylint: disable-next=protected-access
+    trimmed = _observe_content_limit._trim(key, encoded, limit)
+
+    assert 0 < len(trimmed) <= limit
+    json.loads(trimmed)
+    # Encoding the whole value again for each dropped part takes hundreds.
+    assert characters < 6 * len(encoded)

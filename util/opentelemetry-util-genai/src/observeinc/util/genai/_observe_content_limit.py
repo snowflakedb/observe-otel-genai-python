@@ -15,6 +15,7 @@ keep them in sync.
 from __future__ import annotations
 
 import copy
+import heapq
 import json
 import logging
 import os
@@ -177,10 +178,26 @@ def _trim_tool_definitions(definitions: list[Any], limit: int) -> str:
         trimmed = gen_ai_json_dumps(definitions)
         if len(trimmed) <= limit:
             return trimmed
-    while definitions and len(trimmed) > limit:
-        definitions.pop()
-        trimmed = gen_ai_json_dumps(definitions)
-    return trimmed
+    return _drop_items(definitions, trimmed, limit, from_end=True)
+
+
+def _drop_items(
+    items: list[Any], encoded: str, limit: int, *, from_end: bool
+) -> str:
+    """Drops as few whole items as fit the rest in the limit. Each item is
+    encoded once, since a long list can be far over it."""
+    if len(encoded) <= limit:
+        return encoded
+    size = len(encoded)
+    dropped = 0
+    for item in reversed(items) if from_end else items:
+        if size <= limit:
+            break
+        dropped += 1
+        # The last item left has no comma to go with it.
+        size -= len(gen_ai_json_dumps(item)) + (dropped < len(items))
+    kept = items[: len(items) - dropped] if from_end else items[dropped:]
+    return gen_ai_json_dumps(kept)
 
 
 def _trim_structured(
@@ -209,21 +226,34 @@ def _trim_structured(
                 parent[key] = text[:keep] + _ELLIPSIS
     trimmed = gen_ai_json_dumps(data)
 
-    # Escaping and rounding can still push it over.
+    if len(trimmed) <= limit:
+        return trimmed
+
+    # Escaping and rounding can still push it over, so halve the longest string
+    # until it fits. The size is tracked rather than measured, since encoding
+    # the whole value each time blocks the caller for seconds.
+    size = len(trimmed)
+    longest = [
+        (-len(parent[key]), index)
+        for index, (parent, key) in enumerate(leaves)
+    ]
+    heapq.heapify(longest)
     for _ in range(500):
-        if len(trimmed) <= limit or not leaves:
+        if size <= limit or not longest:
             break
-        parent, key = max(leaves, key=lambda leaf: len(leaf[0][leaf[1]]))
+        index = longest[0][1]
+        parent, key = leaves[index]
         text = parent[key]
         if len(text) <= 1:
             break
-        parent[key] = text[: len(text) // 2]
-        trimmed = gen_ai_json_dumps(data)
+        half = text[: len(text) // 2]
+        parent[key] = half
+        size -= len(gen_ai_json_dumps(text)) - len(gen_ai_json_dumps(half))
+        heapq.heapreplace(longest, (-len(half), index))
+    trimmed = gen_ai_json_dumps(data)
 
     if isinstance(data, list):
-        while data and len(trimmed) > limit:
-            data.pop(-1 if drop_from_end else 0)
-            trimmed = gen_ai_json_dumps(data)
+        return _drop_items(data, trimmed, limit, from_end=drop_from_end)
     return trimmed
 
 

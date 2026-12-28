@@ -1,0 +1,1 @@
+Trimming a captured value with many small parts, such as tens of thousands of short messages or numbers, no longer blocks the caller for seconds. The trimmed output is unchanged.
