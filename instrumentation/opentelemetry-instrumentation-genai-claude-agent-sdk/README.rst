@@ -97,6 +97,18 @@ attributes on everything recorded, as described in the ``observe-util-genai`` RE
 
 Any other value is rejected with a warning and falls back to ``NO_CONTENT``.
 
+To set the mode in code instead, pass a ``ContentCapturingMode`` as
+``content_capturing_mode`` to ``instrument()``. It takes precedence over the
+environment variable:
+
+.. code-block:: python
+
+    from observeinc.util.genai.types import ContentCapturingMode
+
+    ClaudeAgentSDKInstrumentor().instrument(
+        content_capturing_mode=ContentCapturingMode.SPAN_AND_EVENT,
+    )
+
 Naming the Agent
 ****************
 
