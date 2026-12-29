@@ -1,6 +1,18 @@
 #!/bin/bash
 # Runs scripts/sync_upstream.sh for the "Sync upstream" workflow and publishes
-# the result.
+# the result, in two steps that the workflow runs as separate jobs:
+#
+#   prepare DIR [upstream-ref]   Syncs, regenerates uv.lock, and writes the
+#                                result to DIR. Locking can run build code from
+#                                the merged tree, so this needs no token and
+#                                must not be given one that can write.
+#   publish DIR                  Pushes the branch and updates the PR and the
+#                                tracking issue. Runs in a checkout of main and
+#                                only handles the synced commit as git data: it
+#                                never checks it out or runs anything from it.
+#
+# DIR holds `status` (up-to-date, attention or clean), and unless up to date,
+# `body.md`. A clean sync adds `range` and `sync.bundle`.
 #
 # Every run starts again from main, so the sync-upstream branch always holds
 # the newest upstream commit and replaces what the last run left there.
@@ -14,8 +26,8 @@
 #
 # uv.lock conflicts are resolved by regenerating it.
 #
-# Needs GH_TOKEN and GITHUB_REPOSITORY, and an `upstream` remote. Arguments go
-# to scripts/sync_upstream.sh.
+# `prepare` needs an `upstream` remote; `publish` needs GH_TOKEN and
+# GITHUB_REPOSITORY.
 
 set -euo pipefail
 
@@ -23,9 +35,80 @@ BRANCH=sync-upstream
 ISSUE_TITLE="Upstream sync needs attention"
 UPSTREAM_URL=https://github.com/open-telemetry/opentelemetry-python-genai
 
-repo_url="https://github.com/$GITHUB_REPOSITORY"
-old_sha="$(cat UPSTREAM_COMMIT)"
-sync_log="$(mktemp)"
+prepare() {
+  local out="$1"
+  shift
+  mkdir -p "$out"
+  out="$(cd "$out" && pwd)"
+
+  local old_sha sync_log
+  old_sha="$(cat UPSTREAM_COMMIT)"
+  sync_log="$(mktemp)"
+  scripts/sync_upstream.sh "$@" | tee "$sync_log"
+
+  if git diff --quiet && git diff --cached --quiet; then
+    echo up-to-date >"$out/status"
+    return
+  fi
+
+  local new_sha range upstream conflicts
+  new_sha="$(cat UPSTREAM_COMMIT)"
+  range="${old_sha:0:8}..${new_sha:0:8}"
+  upstream="upstream $range ([$(git rev-list --count "$old_sha..$new_sha") commits]($UPSTREAM_URL/compare/$old_sha...$new_sha))"
+
+  conflicts="$(git diff --name-only --diff-filter=U | grep -vx uv.lock || true)"
+  if [ -n "$conflicts" ]; then
+    echo attention >"$out/status"
+    cat >"$out/body.md" <<EOF
+The weekly sync of $upstream has conflicts, so \`$BRANCH\` was not updated:
+
+$(echo "$conflicts" | sed 's/^/- `/; s/$/`/')
+
+Run \`scripts/sync_upstream.sh\` locally, resolve them, and open a PR. The next run after that merges picks up from there.
+EOF
+    return
+  fi
+
+  if grep -qx uv.lock < <(git diff --name-only --diff-filter=U); then
+    git checkout --ours -- uv.lock
+  fi
+  uv lock
+  git add uv.lock
+  git commit -q -m "Sync upstream $range"
+
+  local workflows
+  workflows="$(git diff --name-only HEAD~1 HEAD -- .github/workflows)"
+  if [ -n "$workflows" ]; then
+    echo attention >"$out/status"
+    cat >"$out/body.md" <<EOF
+The weekly sync of $upstream changes workflow files, which the workflow's token isn't allowed to push, so \`$BRANCH\` was not updated:
+
+$(echo "$workflows" | sed 's/^/- `/; s/$/`/')
+
+Run \`scripts/sync_upstream.sh\` locally and open a PR.
+EOF
+    return
+  fi
+
+  cat >"$out/body.md" <<EOF
+Syncs $upstream.
+
+Opened from the weekly "Sync upstream" workflow, which force-pushes \`$BRANCH\` with the newest upstream commit on every run. Don't push to the branch by hand: the next run replaces it.
+EOF
+  local deleted
+  deleted="$(sed -n '/^==> Keeping .* we deleted/,/^[^ ]/{/^    /s/^    //p}' "$sync_log")"
+  if [ -n "$deleted" ]; then
+    cat >>"$out/body.md" <<EOF
+
+Upstream changed these files, which this fork deleted. They stay deleted; check none of them matter:
+
+$(echo "$deleted" | sed 's/^/- `/; s/$/`/')
+EOF
+  fi
+  echo "$range" >"$out/range"
+  git bundle create -q "$out/sync.bundle" HEAD~1..HEAD
+  echo clean >"$out/status"
+}
 
 tracking_issue() {
   gh issue list --state open --search "in:title \"$ISSUE_TITLE\"" \
@@ -50,81 +133,59 @@ close_report() {
   fi
 }
 
-scripts/sync_upstream.sh "$@" | tee "$sync_log"
+# Sets synced_sha. The checks hold even if code run by `prepare` changed the result.
+fetch_synced_commit() {
+  git -c fetch.fsckObjects=true fetch -q "$1" HEAD
+  synced_sha="$(git rev-parse FETCH_HEAD)"
+  if [ "$(git rev-list --count "HEAD..$synced_sha")" != 1 ] ||
+    ! git merge-base --is-ancestor "$synced_sha^" HEAD; then
+    echo "The synced commit is not a single commit on top of main." >&2
+    exit 1
+  fi
+  if ! git diff --quiet "$synced_sha^" "$synced_sha" -- .github/workflows; then
+    echo "The synced commit changes workflow files." >&2
+    exit 1
+  fi
+}
 
-if git diff --quiet && git diff --cached --quiet; then
-  close_report "main is up to date with upstream."
-  exit 0
-fi
+publish() {
+  local dir="$1" status range pr
+  status="$(cat "$dir/status")"
+  case "$status" in
+    up-to-date)
+      close_report "main is up to date with upstream."
+      return
+      ;;
+    attention)
+      report "$dir/body.md"
+      return
+      ;;
+    clean) ;;
+    *)
+      echo "Unknown sync status." >&2
+      exit 1
+      ;;
+  esac
 
-new_sha="$(cat UPSTREAM_COMMIT)"
-range="${old_sha:0:8}..${new_sha:0:8}"
-compare_url="$UPSTREAM_URL/compare/$old_sha...$new_sha"
-commits="$(git rev-list --count "$old_sha..$new_sha")"
+  range="$(cat "$dir/range")"
+  if ! [[ "$range" =~ ^[0-9a-f]{8}\.\.[0-9a-f]{8}$ ]]; then
+    echo "Unexpected upstream range." >&2
+    exit 1
+  fi
+  fetch_synced_commit "$dir/sync.bundle"
+  git push -q --force origin "$synced_sha:refs/heads/$BRANCH"
 
-conflicts="$(git diff --name-only --diff-filter=U | grep -vx uv.lock || true)"
-if [ -n "$conflicts" ]; then
-  body="$(mktemp)"
-  cat >"$body" <<EOF
-The weekly sync of upstream $range ([$commits commits]($compare_url)) has conflicts, so \`$BRANCH\` was not updated:
+  pr="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+  if [ -n "$pr" ]; then
+    gh pr edit "$pr" --title "Sync upstream $range" --body-file "$dir/body.md"
+    gh workflow run ci.yml --ref "$BRANCH"
+    gh workflow run breaking-changes.yml --ref "$BRANCH"
+    close_report "#$pr is up to date with upstream $range."
+    return
+  fi
 
-$(echo "$conflicts" | sed 's/^/- `/; s/$/`/')
-
-Run \`scripts/sync_upstream.sh\` locally, resolve them, and open a PR. The next run after that merges picks up from there.
-EOF
-  report "$body"
-  exit 0
-fi
-
-if grep -qx uv.lock < <(git diff --name-only --diff-filter=U); then
-  git checkout --ours -- uv.lock
-fi
-uv lock
-git add uv.lock
-git commit -q -m "Sync upstream $range"
-
-workflows="$(git diff --name-only HEAD~1 HEAD -- .github/workflows)"
-if [ -n "$workflows" ]; then
-  body="$(mktemp)"
-  cat >"$body" <<EOF
-The weekly sync of upstream $range ([$commits commits]($compare_url)) changes workflow files, which the workflow's token isn't allowed to push, so \`$BRANCH\` was not updated:
-
-$(echo "$workflows" | sed 's/^/- `/; s/$/`/')
-
-Run \`scripts/sync_upstream.sh\` locally and open a PR.
-EOF
-  report "$body"
-  exit 0
-fi
-
-pr_body="$(mktemp)"
-cat >"$pr_body" <<EOF
-Syncs upstream $range ([$commits commits]($compare_url)).
-
-Opened from the weekly "Sync upstream" workflow, which force-pushes \`$BRANCH\` with the newest upstream commit on every run. Don't push to the branch by hand: the next run replaces it.
-EOF
-deleted="$(sed -n '/^==> Keeping .* we deleted/,/^[^ ]/{/^    /s/^    //p}' "$sync_log")"
-if [ -n "$deleted" ]; then
-  cat >>"$pr_body" <<EOF
-
-Upstream changed these files, which this fork deleted. They stay deleted; check none of them matter:
-
-$(echo "$deleted" | sed 's/^/- `/; s/$/`/')
-EOF
-fi
-
-git push -q --force origin "HEAD:refs/heads/$BRANCH"
-
-pr="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
-if [ -n "$pr" ]; then
-  gh pr edit "$pr" --title "Sync upstream $range" --body-file "$pr_body"
-  gh workflow run ci.yml --ref "$BRANCH"
-  gh workflow run breaking-changes.yml --ref "$BRANCH"
-  close_report "#$pr is up to date with upstream $range."
-  exit 0
-fi
-
-pr_url="$(python3 -c '
+  local pr_url issue_body
+  pr_url="$(python3 -c '
 import sys, urllib.parse
 repo_url, branch, title, body_path = sys.argv[1:]
 query = urllib.parse.urlencode({
@@ -134,11 +195,20 @@ query = urllib.parse.urlencode({
     "body": open(body_path).read(),
 })
 print(f"{repo_url}/compare/main...{branch}?{query}")
-' "$repo_url" "$BRANCH" "Sync upstream $range" "$pr_body")"
-body="$(mktemp)"
-cat >"$body" <<EOF
-\`$BRANCH\` holds upstream $range ([$commits commits]($compare_url)) with no conflicts. [Open the PR]($pr_url).
+' "https://github.com/$GITHUB_REPOSITORY" "$BRANCH" "Sync upstream $range" "$dir/body.md")"
+  issue_body="$(mktemp)"
+  cat >"$issue_body" <<EOF
+\`$BRANCH\` holds upstream $range with no conflicts. [Open the PR]($pr_url).
 
 After that, each weekly run updates the PR and starts its CI.
 EOF
-report "$body"
+  report "$issue_body"
+}
+
+case "${1:-}" in
+  prepare | publish) "$@" ;;
+  *)
+    echo "Usage: $0 prepare DIR [upstream-ref] | publish DIR" >&2
+    exit 2
+    ;;
+esac

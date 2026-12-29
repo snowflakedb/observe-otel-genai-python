@@ -185,7 +185,9 @@ conflicts it force-pushes the `sync-upstream` branch, and once a PR is open
 from that branch, it keeps the PR on the newest upstream commit and runs its
 CI. Otherwise it explains what's needed in the "Upstream sync needs attention"
 issue: opening that PR (the workflow can't), or resolving conflicts by running
-the sync yourself.
+the sync yourself. The sync runs in a job whose token can only read, because
+locking dependencies can run code from the merged tree. A second job, which only
+runs code from `main`, pushes the result.
 
 The **Breaking changes** check fails when a PR adds a changelog entry that
 mentions a breaking change, which upstream marks with `BREAKING:`. Review the
