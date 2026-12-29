@@ -130,6 +130,8 @@ class ClaudeAgentSDKInstrumentor(BaseInstrumentor):
                 - meter_provider: MeterProvider instance
                 - logger_provider: LoggerProvider instance
                 - completion_hook: CompletionHook instance
+                - content_capturing_mode: ContentCapturingMode that takes
+                  precedence over the environment variable
                 - agent_name: name for the root ``invoke_agent`` span, for a
                   caller whose own application is the agent being invoked
         """
@@ -147,6 +149,7 @@ class ClaudeAgentSDKInstrumentor(BaseInstrumentor):
             or load_completion_hook(),
             instrumentation_scope_name=__package__,
             instrumentation_scope_version=__version__,
+            content_capturing_mode=kwargs.get("content_capturing_mode"),
         )
         agent_name = kwargs.get("agent_name")
 

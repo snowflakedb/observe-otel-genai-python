@@ -1,0 +1,1 @@
+`ClaudeAgentSDKInstrumentor().instrument()` honors the `content_capturing_mode` argument, which it used to ignore. Passing `NO_CONTENT` now turns capture off even when the environment variable turns it on.
