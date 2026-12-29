@@ -26,9 +26,13 @@ jobs:
 
       - name: Set up uv
         uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          # Other workflows on main write to this cache.
+          enable-cache: false
 
       - name: Build wheels and sdists
-        run: uv run --no-project --with packaging python scripts/build_release.py
+        # `packaging` comes from uv.lock, so an upload to PyPI can't change the build.
+        run: uv run --frozen --only-group packaging python scripts/build_release.py
 
       - name: Upload artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
